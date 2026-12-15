@@ -1,34 +1,36 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
-// A queued stack of three tracks running into a Q. Rasterize the same mark
-// at each shell size instead of downscaling a large icon into a blurry tab.
+// Keep these coordinates in sync with assets/stqueue.svg. The two open
+// rails and the inset cyan playhead stay distinct down to a 16 px tab.
+// ICO DIB pixels are BGRA. The phone renderer converts them to RGB.
 fn pixel(x: f64, y: f64) -> [u8; 4] {
-    let rx = (x - 32.).abs() - 18.;
-    let ry = (y - 32.).abs() - 18.;
-    let edge = rx.max(0.).hypot(ry.max(0.));
+    let dx = ((x - 32.).abs() - 18.).max(0.);
+    let dy = ((y - 32.).abs() - 18.).max(0.);
+    let edge = dx.hypot(dy);
     if edge > 14. {
         return [0; 4];
     }
-    let d = (x - 35.).hypot(y - 30.);
-    let rails = [(12., 9.), (26., 5.), (40., 8.)]
-        .iter()
-        .any(|(top, start)| {
-            y >= *top && y < top + 8. && x >= start + (top + 8. - y) * 0.4 && x < 33.
-        });
-    let q = (10.5..=19.).contains(&d) && (x >= 29. || rails);
-    let tail = x + y >= 74. && x + y < 107. && (x - y - 5.).abs() < 5.8;
-    if q || tail || (rails && x < 30. && d >= 10.5) {
+    let radius = (x - 34.).hypot(y - 30.);
+    let bowl = x >= 34. && (11.0..=20.0).contains(&radius);
+    let rail = x < 34.
+        && (((10.0..19.0).contains(&y) && x >= 12. + (19. - y) * 0.5)
+            || ((41.0..50.0).contains(&y) && x >= 9. + (50. - y) * 0.5));
+    let tail = (x - y - 3.).abs() <= 6.5 && x + y >= 74. && x <= 56. && y <= 53.;
+    if bowl || rail || tail {
         return [
-            (191. - y * 1.2) as u8,
-            (255. - y * 0.6) as u8,
-            (115. - y * 1.35) as u8,
+            (195. - y * 1.15) as u8,
+            (255. - y * 0.51) as u8,
+            (133. - y * 1.9) as u8,
             255,
         ];
     }
-    if rx.max(ry) > 13. || edge > 13. {
-        return [47, 74, 52, 255];
+    if (25.5..34.5).contains(&y) && x >= 5. + (34.5 - y) * 0.5 && x <= 33. - (30. - y).abs() * 1.3 {
+        return [255, 211, 79, 255];
     }
-    [24, (36. - y * 0.26) as u8, 10, 255]
+    if edge > 13. {
+        return [61, 74, 26, 255];
+    }
+    [26, (33. - y * 0.18) as u8, 5, 255]
 }
 fn icon() -> Vec<u8> {
     let sizes = [16u32, 20, 24, 32, 40, 48, 64, 128, 256];
@@ -82,7 +84,7 @@ fn touch_icon(dir: &std::path::Path, size: u32) {
             for i in 0..16 {
                 let coord = |n: u32, s: u32| (n as f64 + (s as f64 + 0.5) / 4.) * 64. / size as f64;
                 let [b, g, r, a] = pixel(coord(x, i % 4), coord(y, i / 4));
-                let p = if a == 0 { [10, 26, 24] } else { [r, g, b] };
+                let p = if a == 0 { [5, 25, 26] } else { [r, g, b] };
                 for k in 0..3 {
                     sums[k] += u32::from(p[k])
                 }

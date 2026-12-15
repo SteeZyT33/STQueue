@@ -21,6 +21,12 @@ For dashboard changes, check a narrow phone-sized viewport as well as desktop. T
 
 ## Reviewing other people's code
 
-This repository has no PR automation. Check the diff, build scripts, dependency changes and generated assets before executing anything. Building Rust can run code from build scripts and procedural macros. Use a disposable environment without a signed-in GitHub CLI, linked agents, secrets, private checkouts or runner services for untrusted contributions.
+A single GitHub-hosted Windows job checks formatting, Rust, JavaScript syntax, PowerShell syntax and Python fixtures. External contributor workflows require approval. Review the diff, build scripts, workflows, dependency changes and generated assets before approving a run. Building Rust can run code from build scripts and procedural macros. Use a disposable environment without a signed-in GitHub CLI, linked agents, secrets, private checkouts or runner services for untrusted contributions.
 
 Keep live tests opt-in. Do not attach raw job logs, real package archives, audit snapshots, enrollment profiles or pairing URLs. Follow [private reporting instructions](SECURITY.md) for sensitive findings.
+
+## Preparing a release
+
+The repository owner can run **Actions → CI → Run workflow** on `main` with **Create an unpublished Windows release** selected. Verify that the Cargo version is new. After checks pass, a separate job builds the three executables, packages an explicit file list and creates a draft with a SHA-256 sidecar. Review the draft, checksum and release notes in GitHub before publishing. No push, tag or pull request publishes a release.
+
+To inspect a package locally, use PowerShell 7 after a locked release build. Run `.\scripts\package.ps1` from a trusted checkout with a clean `dist` directory.

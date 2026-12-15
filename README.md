@@ -1,8 +1,20 @@
-# STQueue
+![STQueue — GitHub Actions on Windows and WSL](assets/stqueue.svg)
 
-STQueue is a Windows dashboard for GitHub Actions. See which runners are busy, which jobs are waiting, and what failed across your repositories. Follow a job back to its branch, pull request, commit and logs without opening each repository in turn.
+[![Windows checks](https://github.com/SteeZyT33/STQueue/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SteeZyT33/STQueue/actions/workflows/ci.yml) · [Quick start](#start-on-windows) · [Operator guide](GUIDE.md) · [Agent setup](AGENT-PREFLIGHT.md) · [MIT license](LICENSE)
 
-The Rust collector serves a local web dashboard and a terminal UI. A separate paired phone view is optional.
+**Which job is holding up the queue? Can this PC take another build?** STQueue puts GitHub Actions next to the Windows and WSL services doing the work. Follow a job back to its PR, compare queue time with run time, and check CPU, memory and disk pressure before adding another runner.
+
+![Dashboard with four busy Linux and Windows runners, two idle slots, resource charts and recent runs](assets/dashboard.png)
+
+_The web dashboard with simulated job and resource data. The examples use fictional repositories._
+
+## A day with STQueue
+
+- **A PR is waiting.** Match its requested labels to idle runners. In **Manage runners → Health**, check whether GitHub and the host agree about the local service.
+- **A build failed overnight.** Open **Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
+- **A project needs a new runner.** Save a template for its platform, labels, tools and capacity. Review any host-wide dependency changes before registering a runner for a trusted private repository.
+
+One Rust collector powers the terminal and browser. A paired phone can show progress and handle explicitly enabled agent decisions. GitHub still schedules jobs.
 
 ## What you can do
 
@@ -15,6 +27,8 @@ The Rust collector serves a local web dashboard and a terminal UI. A separate pa
 | Agent audit | Review declared access, activity, permission changes and requests from agents using STQueue hooks. |
 
 ## Start on Windows
+
+If you have a [release ZIP](https://github.com/SteeZyT33/STQueue/releases), compare its SHA-256 with the accompanying checksum, extract the whole folder and keep the bundled service helper beside the application in its original subdirectory. You can skip the clone, build and copy steps below. Otherwise build from source.
 
 Use a trusted checkout on Windows 11 with [Git](https://git-scm.com/), [GitHub CLI](https://cli.github.com/), stable [Rust](https://rustup.rs/) with the MSVC toolchain, the Visual Studio C++ build tools and the Windows SDK. Sign in with an account that can read Actions data for the repositories you monitor. Some runner details require additional GitHub permissions.
 
@@ -36,12 +50,25 @@ If GitHub CLI needs authentication, run `gh auth login` on your own PC. Keep the
 
 For the interactive terminal, run `.\stq.exe` and press **?** for keys or **W** for the browser. Use **Q** to exit. To enable Linux checks, set `wsl` to the name of a running WSL distribution as shown in [stq.example.json](stq.example.json), then restart the collector. Windows service diagnostics and runner management use PowerShell 7. WSL tools require a running guest with systemd.
 
+## Ask the collector
+
+In another PowerShell window, check the same data the dashboard uses. A second GitHub poll is unnecessary.
+
+```powershell
+.\stq.exe doctor
+.\stq.exe --summary | ConvertFrom-Json | Select-Object -ExpandProperty capacity
+(Invoke-RestMethod http://127.0.0.1:47871/api/summary).service_health.rows |
+    Select-Object display, status, online, issues
+```
+
+Keep reports private when they refer to private projects. A healthy service can still lack job-specific permissions or a required tool version.
+
 ## Trust and safety
 
 - Keep the dashboard on loopback. Its snapshots may contain private repository names, branches, workflow details and host information. Never put a token in `stq.json`.
 - Use the runner manager only for trusted private workflows. Jobs can run code on the host. Runner registration, package installation, service changes and agent decisions can affect other projects on that machine.
 - Keep local settings, pairing profiles, archives, audit databases and runtime state out of Git. Store agent credentials outside the checkout.
-- This project's GitHub Actions are disabled. Public pull requests do not run on the maintainer's machines. Never test an untrusted fork on a live runner or a computer with production credentials.
+- This project checks pull requests on GitHub-hosted Windows runners with a read-only token. External contributors need maintainer approval to run workflows. Never test an untrusted fork on a live runner or a computer with production credentials.
 
 ## Documentation
 
