@@ -20,9 +20,35 @@ let state={},revision=null,items=[],source="all",page=0,sort="created",reverse=t
 let connected=false,locked=false,review=null,signature="",pending=false;
 const selected=new Set(),pageSize=50;
 const label=s=>s==="local"?"Cache":s==="archive"?"Archive":"GitHub";
+const batchLimit=100;
+const cutoff=()=>Number($("age").value)*86400;
 function eligible(i){
-  return i.source!=="archive" && i.verified && i.created>0 && i.created<=now()-Number($("age").value)*86400 &&
-    (i.source==="local"||i.expires>now());
+  return i.verified&&i.rid>0&&i.run>0&&i.created>0&&i.created<=now()-cutoff()&&
+    ((i.source==="local"&&i.pr>0&&!!i.stamp)||(i.source==="github"&&i.id>0&&i.expires>now()));
+}
+function blockedReason(i){
+  if(i.source==="archive")return "Local main archives are kept on this PC.";
+  if(!i.verified||!i.created)return "Protected. Only verified PR packages can be cleaned up.";
+  if(i.source==="github"&&i.expires<=now())return "Expired on GitHub. Refresh the inventory.";
+  const at=i.created+cutoff();
+  if(at>now()){
+    if(i.source==="github"&&i.expires<=at)return "Recent. Expires on GitHub "+when(i.expires,true)+" before it qualifies for cleanup.";
+    return "Recent. Meets the "+$("age").value+"-day age filter on "+when(at,true)+".";
+  }
+  return "Protected. The package identity could not be verified.";
+}
+function cleanupBlock(chosen){
+  if(!chosen.length||chosen.length>batchLimit)return "Choose up to 100 files.";
+  const first=chosen[0],blocked=chosen.filter(i=>!eligible(i));
+  if(blocked.length===1)return blockedReason(blocked[0]);
+  if(blocked.length)return blocked.length+" files are ineligible. Only verified PR packages aged "+$("age").value+"+ days qualify.";
+  if(!chosen.every(i=>i.source===first.source&&i.repo===first.repo&&i.rid===first.rid))
+    return "Choose one repository and storage location for cleanup.";
+  if(!connected||!state.updated||now()-state.updated>3900)return "Refresh the inventory before cleanup.";
+  if(locked||state.busy)return "Wait for the current operation to finish.";
+  if(!state.inventories?.some(p=>p.repo===first.repo&&p.rid===first.rid&&p.managed&&p.complete))
+    return "Cleanup requires a complete managed inventory.";
+  return "";
 }
 function notice(text,error=false){
   $("message").textContent=text;
@@ -102,35 +128,38 @@ function render(){
   $("integration").textContent=!repo?profiles.length+" repositories · "+profiles.filter(p=>p.managed).length+" with managed storage":
     (manages?"Managed storage · PR cache and verified pairs":"Inventory only · GitHub Actions")+info;
   $("cards").classList.toggle("readonly",!manages);
-  for(const e of document.querySelectorAll('[data-pick]:not([data-pick="github"]),.selection,.ready,#age,#sources,#managedFooter'))e.hidden=!manages;
-  if(!manages){source="all";$("ready").checked=false;selected.clear()}
+  for(const e of document.querySelectorAll('[data-pick]:not([data-pick="github"]),.ready,#age,#sources,#managedFooter'))e.hidden=!manages;
+  if(!manages){source="all";$("ready").checked=false}
+  $("review").hidden=!manages;
   $("archiving").hidden=!selectedRepo?.managed;
   $("inventory").classList.toggle("readonly",!manages);
   summary(scope);
   storageBreakdown(scope);
-  renderArchive(scope,repo);
   const saved=new Set(scope.filter(i=>i.source==="archive").map(i=>i.repo+"|"+i.id+"|"+i.stamp));
   const filtered=scope.filter(i=>(source==="all"||i.source===source)&&(!$("ready").checked||eligible(i))&&
     (!query||[i.name,i.repo,i.runner,i.branch,i.sha,i.pr?"#"+i.pr:"",i.run,i.id].join(" ").toLowerCase().includes(query)));
   filtered.sort((a,b)=>(a[sort]-b[sort])*(reverse?-1:1));
   page=Math.max(0,Math.min(page,Math.ceil(filtered.length/pageSize)-1));
   const start=page*pageSize,list=filtered.slice(start,start+pageSize);
-  const chosen=[...selected].map(k=>items[k]);
-  const first=chosen[0];
-  const canPick=i=>connected&&!locked&&!state.busy&&state.updated&&eligible(i)&&
-    (!first||(first.source===i.source&&first.repo===i.repo));
   const files=$("files");files.replaceChildren();
+  const rows=[];
   function check(i,value){
-    if(value&&selected.size<100)selected.add(i.key);else if(!value)selected.delete(i.key);
+    if(value&&selected.size<batchLimit)selected.add(i.key);else if(!value)selected.delete(i.key);
   }
   for(const i of list){
     const tr=files.insertRow(),isLocal=i.source==="local",archived=i.source==="archive";
     runInspector.bind(tr,i,()=>items.filter(x=>x.repo===i.repo && x.run===i.run));
-    const pick=node("input","");pick.type="checkbox";pick.checked=selected.has(i.key);
-    pick.disabled=!canPick(i)||(!pick.checked&&selected.size>=100);
+    const pick=node("input","");pick.type="checkbox";
     pick.setAttribute("aria-label","Select "+i.name+" run "+i.run);
-    pick.onchange=()=>{check(i,pick.checked);render()};
-    if(pick.checked)tr.className="chosen";
+    rows.push({i,tr,pick});
+    pick.onchange=()=>{check(i,pick.checked);updateSelection()};
+    tr.addEventListener("click",event=>{
+      if(event.target.closest("a,input,button,label,select")||window.getSelection()?.toString())return;
+      if(!pick.disabled){check(i,!pick.checked);updateSelection()}
+    });
+    tr.addEventListener("keydown",event=>{
+      if(event.target===tr&&event.key===" "){event.preventDefault();if(!event.repeat)pick.click()}
+    });
     cell(tr,pick);
     cell(tr,node("span",label(i.source),"signal "+(isLocal||archived?"green":"blue")),node("small",archived?"Main pair":i.runner||"Actions"));
     const name=cell(tr,node("b",i.name),node("small",i.repo));
@@ -150,7 +179,8 @@ function render(){
     cell(tr,archived?"Kept":isLocal&&i.expires<=now()?"Next save":when(i.expires)).title=isLocal?"On the next save after "+when(i.expires,true):when(i.expires,true);
     const ready=eligible(i);
     const status=node("span",ready?"Eligible":!i.verified?"Protected":i.expires<=now()&&!isLocal?"Expired":"Recent",ready?"tag amber":"tag muted");
-    status.title=ready?"Verified PR package":!i.verified?"Release, other workflow or unverified origin":"Below the age filter or expired";
+    status.title=ready?"Verified PR package":blockedReason(i);
+    pick.title="Select for inspection · "+status.title;
     if(archived||saved.has(i.repo+"|"+i.id+"|"+i.stamp)){
       status.textContent=archived?"Verified":"Archived";
       status.className="tag green";
@@ -160,27 +190,52 @@ function render(){
   }
   if(!list.length){
     const empty=cell(files.insertRow(),state.busy||(!connected?"Connecting…":!scope.length&&selectedRepo?.complete?"No unexpired GitHub artifacts for "+repo+".":!scope.length&&selectedRepo?"Inventory unavailable. Check the scan status.":"No artifacts match these filters."));
-    empty.colSpan=manages?8:6;empty.className="empty";
+    empty.colSpan=manages?8:7;empty.className="empty";
   }
-  const pickable=list.filter(canPick);
-  $("all").disabled=!pickable.length;
-  $("all").checked=pickable.length>0&&pickable.every(i=>selected.has(i.key));
-  $("all").indeterminate=!$("all").checked&&pickable.some(i=>selected.has(i.key));
-  $("all").onchange=()=>{
-    const active=$("all").checked,base=first||pickable[0];
-    for(const i of pickable)if(i.source===base.source&&i.repo===base.repo)check(i,active);
-    render();
-  };
-  const savings=chosen.reduce((a,i)=>a+(i.source==="github"?i.bytes/1e9*.25*Math.max(0,i.expires-now())/(30*86400):0),0);
-  $("selection").textContent=first?chosen.length+" of 100 selected · "+bytes(sum(chosen))+" · "+label(first.source)+" · "+first.repo+(savings?" · ~$"+savings.toFixed(3)+" to expiry":""):
-    "Select eligible PR packages from one repository and storage location.";
-  $("review").disabled=!first||!chosen.every(canPick);
-  const candidates=filtered.filter(canPick);
+  // Selection is read-only. A cleanup preview must independently qualify every file.
+  const candidates=filtered.filter(eligible);
   const oneLocation=new Set(candidates.map(i=>i.repo+"/"+i.source)).size===1;
-  $("oldest").hidden=!!first||!oneLocation;
-  $("oldest").textContent="Select oldest "+Math.min(100,candidates.length);
+  function updateSelection(){
+    const chosen=[...selected].map(k=>items[k]),first=chosen[0];
+    const atLimit=chosen.length>=batchLimit;
+    for(const {i,tr,pick} of rows){
+      pick.checked=selected.has(i.key);
+      pick.disabled=locked||(!pick.checked&&atLimit);
+      tr.classList.toggle("chosen",pick.checked);
+    }
+    const pickedHere=list.filter(i=>selected.has(i.key)).length;
+    $("all").disabled=locked||!list.length||(!pickedHere&&atLimit);
+    $("all").checked=!!pickedHere&&pickedHere===list.length;
+    $("all").indeterminate=!!pickedHere&&!$("all").checked;
+    const allowed=chosen.filter(eligible),reason=cleanupBlock(chosen);
+    const same=first&&chosen.every(i=>i.source===first.source&&i.repo===first.repo);
+    const savings=allowed.reduce((a,i)=>a+(i.source==="github"?i.bytes/1e9*.25*Math.max(0,i.expires-now())/(30*86400):0),0);
+    $("selection").textContent=first?chosen.length+" of 100 selected · "+bytes(sum(chosen))+
+      (same?" · "+label(first.source)+" · "+first.repo:""):"Select files to total their size. Double-click a run for details.";
+    $("reason").textContent=!manages?"Inventory only. Cleanup is unavailable for this repository.":
+      !first?"Only eligible PR packages can be removed.":reason||
+      "Ready for cleanup review"+(savings?" · ~$"+savings.toFixed(3)+" to expiry":"");
+    $("reason").classList.toggle("blocked",!!first&&manages&&!!reason);
+    $("review").disabled=!!reason;
+    $("keepEligible").hidden=!manages||!allowed.length||allowed.length===chosen.length;
+    $("keepEligible").textContent="Keep eligible selected ("+allowed.length+")";
+    $("oldest").hidden=!manages||!!first||!oneLocation;
+    $("oldest").textContent="Select oldest "+Math.min(batchLimit,candidates.length)+" eligible";
+    $("clear").hidden=!first;
+    for(const id of ["clear","oldest","keepEligible"])$(id).disabled=locked;
+    renderArchive(scope,repo);
+  }
+  $("all").onchange=()=>{
+    const add=$("all").checked&&selected.size<batchLimit;
+    for(const i of list)check(i,add);
+    updateSelection();
+  };
+  $("keepEligible").onclick=()=>{
+    for(const key of selected)if(!eligible(items[key]))selected.delete(key);
+    updateSelection();
+  };
   $("oldest").onclick=()=>{
-    for(const i of candidates.sort((a,b)=>a.created-b.created).slice(0,100))check(i,true);
+    for(const i of candidates.sort((a,b)=>a.created-b.created).slice(0,batchLimit))check(i,true);
     $("ready").checked=true;
     if(source==="all")source=candidates[0].source;
     for(const b of $("sources").children)b.setAttribute("aria-pressed",String(b.dataset.source===source));
@@ -189,7 +244,7 @@ function render(){
     document.querySelector("[data-sort=bytes]").textContent="Size";
     render();
   };
-  $("clear").hidden=!first;
+  updateSelection();
   $("prev").disabled=!page;$("next").disabled=start+pageSize>=filtered.length;
   $("range").textContent=(filtered.length?count(start+1)+"–"+count(start+list.length)+" of ":"")+count(filtered.length)+" files · "+bytes(sum(filtered));
 }
@@ -249,6 +304,7 @@ $("next").onclick=()=>{page++;render()};
 $("clear").onclick=()=>{selected.clear();render()};
 $("review").onclick=async()=>{
   const ids=[...selected],snap=revision,chosen=ids.map(k=>items[k]);
+  if(cleanupBlock(chosen)){render();return}
   locked=true;render();
   try{
     const data=await post({action:"Preview",revision:snap,ids,days:Number($("age").value)});
