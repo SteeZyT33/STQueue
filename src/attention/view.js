@@ -99,7 +99,7 @@ window.Attention=(()=>{
      }
      if(!i.pr&&!primary&&!i.agent_key){const a=el("a","","Host dashboard →");a.href="/#details";actions.append(a)}
    }
-   const controls=el("div","na-controls",handoffControl(report(i)),
+   const controls=el("div","na-controls",handoffControl(report(i),i),
      button("na-snooze",()=>{const restore=!!saved[i.id];change(i.id,!restore);selected="";if(restore)filter="all";redraw()},saved[i.id]?"Restore":"Snooze 1h"));
    panel.append(next,actions,proof,meta,controls);
    return panel;

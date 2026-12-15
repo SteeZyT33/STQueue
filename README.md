@@ -21,7 +21,7 @@ One Rust collector powers the terminal and browser. A paired phone can show prog
 | View | Useful for |
 | --- | --- |
 | Daily brief | See pending agent approvals, the highest priority review and a short list of issues. |
-| Inbox | Investigate related failures by repository, open a specific job or PR and snooze individual reminders. |
+| Inbox | Inspect failures, copy an agent handoff, or review a PR comment, mention or assignment. |
 | Live board | Watch running and queued jobs, estimated completion times, runner availability and host load. |
 | Details | Inspect resource history, diagnostics, usage, completed runs and recoveries. |
 | Runner manager | Compare GitHub availability with Windows services and WSL systemd units. Review template requirements, package versions and maintenance actions. |
@@ -74,6 +74,7 @@ Keep reports private when they refer to private projects. A healthy service can 
 ## Trust and safety
 
 - Keep the dashboard on loopback. Its snapshots may contain private repository names, branches, workflow details and host information. Never put a token in `stq.json`.
+- **Post to PR** uses the signed-in GitHub CLI account. Review the repository, revision, visibility, recipient and exact text. A mention can trigger automation. The phone viewer can copy a draft for GitHub.
 - Use the runner manager only for trusted private workflows. Jobs can run code on the host. Runner registration, package installation, service changes and agent decisions can affect other projects on that machine.
 - Keep local settings, pairing profiles, archives, audit databases and runtime state out of Git. Store agent credentials outside the checkout.
 - This project checks pull requests on GitHub-hosted Windows runners with a read-only token. External contributors need maintainer approval to run workflows. Never test an untrusted fork on a live runner or a computer with production credentials.

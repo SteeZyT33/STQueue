@@ -96,8 +96,15 @@ impl Client {
         self.request("DELETE", &format!("repos/{repo}/actions/artifacts/{id}"))
             .map(|_| ())
     }
+    pub(crate) fn check_assignee(&self, repo: &str, login: &str) -> bool {
+        // This endpoint confirms eligibility with a 204 and no JSON body.
+        matches!(
+            self.exchange("GET", &format!("repos/{repo}/assignees/{login}"), None),
+            Ok((204, _))
+        )
+    }
     fn request(&self, method: &str, endpoint: &str) -> Result<Vec<u8>, String> {
-        self.exchange(method, endpoint, None)
+        self.exchange(method, endpoint, None).map(|(_, body)| body)
     }
     pub(crate) fn workflow_post(
         &self,
@@ -105,13 +112,14 @@ impl Client {
         body: Option<&serde_json::Value>,
     ) -> Result<Vec<u8>, String> {
         self.exchange("POST", endpoint, body.map(|v| v.to_string().into_bytes()))
+            .map(|(_, body)| body)
     }
     fn exchange(
         &self,
         method: &str,
         endpoint: &str,
         body: Option<Vec<u8>>,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<(u16, Vec<u8>), String> {
         if now() < self.resume.load(Ordering::Relaxed) {
             return Err("GitHub rate limit cooldown".into());
         }
@@ -175,18 +183,18 @@ impl Client {
             };
             return Err(msg.into());
         }
-        if method == "DELETE" && headers.split_whitespace().nth(1) != Some("204") {
+        let status = headers
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or_default();
+        if method == "DELETE" && status != 204 {
             return Err("Deletion was not confirmed by GitHub".into());
         }
-        if method == "POST"
-            && !matches!(
-                headers.split_whitespace().nth(1),
-                Some("200" | "201" | "202" | "204")
-            )
-        {
-            return Err("No confirmation from GitHub. Check Actions before retrying.".into());
+        if method == "POST" && !matches!(status, 200 | 201 | 202 | 204) {
+            return Err("No confirmation from GitHub. Check GitHub before retrying.".into());
         }
-        Ok(buf[pos..].to_vec())
+        Ok((status, buf[pos..].to_vec()))
     }
 }
 #[derive(Deserialize)]

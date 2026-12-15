@@ -11,8 +11,8 @@ const review={id:"risk",kind:"decision",intent:"review",source:"Agent access",re
   title:"Review access · Agent",evidence:"Broad access",next:"Check the scope"};
 function disk(pr,overrides={}){
   return {id:"item"+pr,repo,since:now-60,kind:"recovery",pr,source:"GitHub Actions",title:"test failed",
-    workflow:"CI",next:"Check the volume",pr_url:"https://github.com/example/build/pull/"+pr,
-    jobs:[{name:"test",runner:"GitHub Actions "+pr,confidence:"High",diagnosis:"Disk space exhausted",
+    sha:job.sha,run_id:10,author:"writer",evidence:"Private checkout /home/runner/secret · @untrusted",workflow:"CI",next:"Check the volume",pr_url:"https://github.com/example/build/pull/"+pr,
+    jobs:[{id:pr,name:"test",runner:"GitHub Actions "+pr,confidence:"High",diagnosis:"Disk space exhausted",
       url:"https://github.com/example/build/actions/runs/10/job/"+pr,...overrides}]};
 }
 function fixture(){
@@ -36,13 +36,26 @@ const assets={
   "/preflight.css":"registry/preflight.css","/preflight.js":"registry/preflight.js","/preflight.json":"registry/policy.json"
 };
 async function check(browser,phone){
-  const state=fixture(),errors=[];
+  const state=fixture(),errors=[],writes=[];
+  let ticket=0;
   const width=phone?390:1024;
   const page=await browser.newPage({viewport:{width,height:830}});
   page.on("pageerror",e=>errors.push(e.message));
   page.setDefaultTimeout(4500);
   await page.route("**/*",route=>{
     const req=route.request(),url=new URL(req.url()),p=url.pathname;
+    if(!phone&&url.origin===origin&&p==="/api/handoff"&&req.method()==="POST"){
+      const data=req.postDataJSON();
+      writes.push(data);
+      if(req.headers()["x-stqueue"]!=="handoff")errors.push("Missing scope header");
+      if(data.action==="preview"){
+        const prefix=data.route==="author"?"@writer ":data.route==="mention"?"@"+data.login+" ":"";
+        return route.fulfill({json:{repo,pr:data.pr,sha:data.sha,sender:"maintainer",author:"writer",
+          branch:"topic",private:false,comment:prefix+data.message,assign:data.route.startsWith("assign")?data.login:null,
+          token:"fixture-"+(++ticket)}});
+      }
+      return route.fulfill({json:{posted:true,comment_id:55,assigned:false,warning:"Assignment not confirmed."}});
+    }
     if(url.origin!==origin||req.method()!=="GET"){
       errors.push("Unexpected request: "+req.method()+" "+p);
       return route.abort();
@@ -78,6 +91,44 @@ async function check(browser,phone){
     assert.equal(await find(".fq-refs button").count(),2);
     await find(".fq-refs button").first().click();
     assert.match(await find(".na-primary").getAttribute("href"),/job\/1$/);
+    if(phone){
+      assert.equal(await find(".prh-launch").count(),0);
+      assert.equal(await page.getByText("Copy PR draft",{exact:true}).count(),1);
+    }else{
+      await find(".prh-launch").click();
+      const dialog=find("#prh-dialog");
+      const text=await dialog.locator("textarea").inputValue();
+      assert.match(text,/actions\/runs\/10\/job\/1/);
+      assert.match(text,/Disk space exhausted/);
+      assert.doesNotMatch(text,/@untrusted|secret/);
+      assert.equal(writes.length,0);
+      await dialog.locator("select").selectOption("author");
+      await dialog.locator(".prh-primary").click();
+      await dialog.locator("pre").waitFor();
+      assert.equal(await dialog.locator("pre").innerText(),"@writer "+text);
+      assert.match(await dialog.innerText(),/Public repository/);
+      await dialog.getByText("Edit",{exact:true}).click();
+      await dialog.locator("select").selectOption("assign");
+      await dialog.locator("input").fill("helper");
+      await dialog.locator(".prh-primary").click();
+      await dialog.getByText("Post and assign",{exact:true}).waitFor();
+      assert.deepEqual(writes.map(w=>w.action),["preview","preview"]);
+      await dialog.getByText("Post and assign",{exact:true}).click();
+      await dialog.getByText("Comment posted",{exact:true}).waitFor();
+      assert.match(await dialog.innerText(),/Assignment not confirmed/);
+      assert.deepEqual(writes[2],{action:"send",token:"fixture-2"});
+      assert.equal(await dialog.locator('a[href*="issuecomment-55"]').count(),1);
+      await dialog.getByText("Close",{exact:true}).click();
+      await find(".prh-launch").click();
+      await dialog.locator("select").selectOption("assign_only");
+      assert.equal(await dialog.locator("textarea").isVisible(),false);
+      await dialog.locator("input").fill("helper");
+      await dialog.locator(".prh-primary").click();
+      await dialog.getByText("Add assignee",{exact:true}).waitFor();
+      assert.equal(writes[3].message,"");
+      await page.keyboard.press("Escape");
+      assert.equal(writes.length,4);
+    }
     await find(".fq-back").click();
     await find(".fq-refs button").last().click();
     await find(".na-snooze").click();
@@ -96,7 +147,7 @@ async function check(browser,phone){
     await home();
     assert.match(await find(".fq-top").innerText(),/Status unconfirmed/);
     assert.deepEqual(errors,[]);
-    console.log((phone?"Phone":"Desktop")+" brief, board, inbox and snooze passed");
+    console.log((phone?"Phone":"Desktop")+" brief, board, inbox, PR handoff and snooze passed");
   }finally{
     if(errors.length)console.error(errors);
     await page.close();
