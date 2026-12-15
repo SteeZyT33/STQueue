@@ -296,8 +296,8 @@ Press **8** for storage totals by runner and package. Use **Enter** or **W** on 
 
 Both PR and unsigned `main` packages count toward local space. STQueue protects `main` packages from manual cleanup regardless of age.
 
-1. Choose **This PC** or **GitHub**, a repository, and a minimum age of 7, 14, 30 or 60 days. **Eligible only** narrows the list to verified PR packages. Search by filename, run, branch or PR number. Sort by creation date or size.
-2. Select individual packages, use the checkbox for this page, or choose **Select oldest** to start with the oldest eligible matches. A batch covers one repository and one storage location, up to 100 packages. Changing filters clears the selection.
+1. Click a row or its checkbox to see the selected count and total size. Space toggles a focused row. The header checkbox selects the page, up to 100 files across pages. Recent, protected and inventory-only files can all be selected for inspection. Double-click a linked row or press Enter to inspect its run.
+2. For cleanup, choose one managed repository and storage location, then a minimum age of 7, 14, 30 or 60 days. **Eligible only** filters the inventory. **Select oldest** selects the oldest qualifying matches. For mixed selections, **Keep eligible selected** removes ineligible entries from the selection only. Changing filters or receiving a new inventory clears the selection.
 3. Choose **Review cleanup** to inspect the exact list and byte count. Cancel to keep everything. To permanently remove the reviewed files, type `DELETE` and press **Delete selected** within two minutes. Only that copy is removed. Scanning, selecting, and opening the review never delete files.
 
 The collector rechecks each package before deletion. It stops at the first change or error and reports how many removals succeeded. A network error can leave the last result uncertain. Refresh before retrying. Deleting GitHub artifacts requires Actions write access through the current GitHub CLI login. The dashboard accepts cleanup requests on loopback only. Do not proxy this service to a network. Other processes on this PC share the local trust boundary.

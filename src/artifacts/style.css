@@ -1,7 +1,7 @@
 /* Storage view */
 [hidden]{display:none!important}
 #cards.readonly {grid-template-columns:1fr}
-#inventory.readonly tr:not(:has(.empty))>:first-child,#inventory.readonly tr:not(:has(.empty))>:last-child{display:none}
+#inventory.readonly tr:not(:has(.empty))>:last-child{display:none}
 #integration{font:600 13px/1.5 var(--mono);margin:8px 0}
 #inventory.readonly input[type=search]{flex:1}
 #inventory.readonly .empty{text-align:center;padding:30px 5px}
@@ -49,7 +49,15 @@ td a{font-size:12px}
 th:first-child{width:46px}th:nth-child(2){width:130px}th:nth-child(4){width:152px}th:nth-child(5){width:132px}
 th:nth-child(6),td:nth-child(6){width:105px;text-align:right;padding-right:18px}
 th:nth-child(7){width:120px}th:last-child{width:109px}
-tr.chosen td{background:#103027}
+#files tr:not(:has(.empty)){cursor:pointer}
+#files tr.chosen td{background:#103027}
+#files tr.chosen td:first-child{box-shadow:inset 3px 0 var(--green)}
+#inventory input[type=checkbox]{width:17px;height:17px}
+.selection-summary{display:grid;gap:4px;flex:1 1 290px;line-height:1.45;overflow-wrap:anywhere}
+#selection{color:#e3f8f0}
+#reason:empty{display:none}
+#reason.blocked{color:var(--amber)}
+#files input:focus-visible{outline-offset:3px}
 .tag{font-size:12px}
 td.empty{text-align:center!important;color:var(--quiet);height:140px}
 .pages{border-top:1px solid var(--line)}
