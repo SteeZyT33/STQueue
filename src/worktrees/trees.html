@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worktrees · STQueue</title>
+<link rel="icon" href="/stqueue.png"><link rel="stylesheet" href="/trace.css"><link rel="stylesheet" href="/trees.css">
+<link rel="stylesheet" href="/activity.css"><script defer src="/activity.js"></script>
+<link rel="stylesheet" href="/lens.css"><script defer src="/lens.js"></script>
+<script defer src="/trees.js"></script></head>
+<body>
+<header><a href="/" class="brand"><img src="/stqueue.png" width="30" height="30" alt="">ST<span>Queue</span></a>
+<nav aria-label="Dashboard"><a href="/">Overview</a><a href="/attention">Needs You</a><a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a aria-current="page" href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></nav>
+<select id="repo" aria-label="Repository"></select><span id="stamp" role="status">Connecting</span><button id="reload" title="Scan local checkouts and GitHub again">↻ Rescan</button></header>
+<main><div id="banner" hidden></div>
+<div class="heading"><div><p class="tag">STQ / GIT</p><h1>Worktrees</h1></div>
+<div class="counters" id="counters"></div><div class="topActions"><a id="trace" href="/conflicts">Conflict trace ↗</a><button id="copy" disabled>Copy for agent</button><button id="create" class="primary" disabled>+ New worktree</button></div></div>
+<div id="actionStatus" role="status" hidden></div>
+<div id="gitTools" class="lx-tools"></div>
+<section class="treepanel"><div class="treebar"><div><strong id="base">Local checkouts</strong><span id="hint"></span></div>
+<div class="actions"><button id="attention" aria-pressed="false">Needs attention</button><input id="find" aria-label="Filter checkouts" type="search" placeholder="Find branch or PR"></div></div>
+<div class="grid labels"><span>Branch / checkout</span><span>Working tree</span><span>Behind / branch-only</span><span>Pull request</span><span>Next step</span></div>
+<div id="rows"><div class="empty">Reading Git state…</div></div></section>
+<footer><span>Counts compare cached refs. Expand a branch to manage it.</span><span>Assignments are local to this PC.</span></footer>
+<section class="treepanel" id="activity"><div class="treebar"><strong>Agent activity</strong><a id="roster" href="/agents">Agents &amp; access →</a><span id="legend">Select an agent or branch · <i>◆ Shared</i> <i>? Review</i> <i>! Conflict</i></span></div>
+<div id="trails"></div><div id="graph"></div><p class="mapNote">Linked agents show local Codex events and Git status. Other labels use assignments, PR declarations or branch names. Curves show related changes.</p></section>
+<section class="treepanel" id="remote"><div class="treebar"><strong>Open PRs without a matching local checkout</strong><span id="remoteCount"></span></div><div id="peers"></div></section>
+</main>
+<dialog id="manage" aria-labelledby="operation"><form id="manager">
+<h2 id="operation"></h2><p id="target"></p>
+<div id="inputs"><label id="newName">New branch<input id="branch" placeholder="codex/short-name" maxlength="72"></label>
+<div id="assignment"><label>Agent or person<input id="agent" maxlength="60"></label><label>Task or intended outcome<input id="intent" maxlength="260"></label>
+<label>Planned files or directories<textarea id="paths" rows="4" placeholder="src/worktrees.rs&#10;docs/agents"></textarea></label><small>Optional, one repository-relative path per line. Overlaps appear in the next scan. Keep private data out of these fields.</small></div></div>
+<div id="confirmation" hidden><p id="plan"></p><label>Type <strong id="word"></strong> to confirm<input id="confirm" autocomplete="off" spellcheck="false"></label></div>
+<p id="error" role="alert"></p><div class="formButtons"><button type="button" id="cancel">Cancel</button><button class="primary" id="apply">Review</button></div>
+</form></dialog></body></html>

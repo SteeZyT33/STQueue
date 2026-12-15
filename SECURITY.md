@@ -1,0 +1,17 @@
+# Security
+
+## Report a vulnerability privately
+
+Use [GitHub private vulnerability reporting](https://github.com/SteeZyT33/STQueue/security/advisories/new). Include the STQueue version or commit, affected component, expected behavior and a minimal example using synthetic data. Omit credentials, signing keys, enrollment profiles, pairing URLs, local paths and private repository details. Keep sensitive reports out of issues and pull requests.
+
+The current development branch is the security maintenance target. Older builds may lack fixes.
+
+## Operating boundaries
+
+- Run the collector only on a trusted Windows account and host. Local processes can reach loopback services. Leave dashboard, pairing and agent endpoints off the public internet.
+- Keep access to GitHub, service accounts, package managers and local storage limited to what you need. Review host-wide operations and their target every time.
+- Pair phones only on trusted networks. Treat pairing URLs and agent profiles as credentials. Revoke access when a device is lost or changes hands.
+- An agent report describes what the integration observed. Preflight decisions cover only participating tools and do not sandbox other processes.
+- Avoid self-hosted runners for untrusted pull requests. This repository keeps Actions disabled. Review changes to the automation directory, CODEOWNERS, local service helper, package sources and updater with particular care.
+
+If you suspect compromise, stop using the affected integration, revoke exposed credentials from a trusted device, and preserve a private record of relevant activity.

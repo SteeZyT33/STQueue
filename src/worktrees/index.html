@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conflict trace · STQueue</title>
+<link rel="icon" href="/stqueue.png"><link rel="stylesheet" href="/trace.css">
+<script defer src="/trace.js"></script></head>
+<body>
+<header><a href="/" class="brand"><img src="/stqueue.png" width="30" height="30" alt="">ST<span>Queue</span></a>
+<nav aria-label="Dashboard"><a href="/">Overview</a><a href="/attention">Needs You</a><a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a aria-current="page" href="/conflicts">Conflicts</a></nav>
+<select id="repo" aria-label="Repository"></select><span id="stamp" role="status">Connecting</span><button id="reload" title="Check for new snapshots">↻ Refresh</button></header>
+<main>
+<div id="banner" hidden></div>
+<div class="heading"><div><p class="tag">STQ / WORKTREES</p><h1>Conflict trace</h1></div>
+<div class="counters" id="counters"></div>
+<div class="topActions"><button id="example">Function example</button><button id="copy">Copy for agent</button></div></div>
+<section class="timepanel"><div class="timehead"><strong>Snapshot history</strong><span id="range"></span><button id="prev" aria-label="Previous snapshot">←</button><button id="next" aria-label="Next snapshot">→</button><button id="live">Latest</button></div><div id="timeline"></div></section>
+<div class="shell">
+<aside><div class="listtop"><h2>Connections</h2><b id="total"></b></div>
+<input type="search" id="search" placeholder="Filter PR, path or function" aria-label="Filter connections">
+<div id="filters"></div><div id="items"></div></aside>
+<section id="focus" aria-label="Connection detail" aria-live="polite"><p class="empty">Looking for the latest scan…</p></section>
+</div>
+<footer>Local history · up to 48 distinct snapshots per repository <span>← → follow trace &nbsp; / filter &nbsp; Esc reset</span></footer>
+</main></body></html>

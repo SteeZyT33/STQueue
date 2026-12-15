@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STQueue · Local CI</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/catchup.css">
+<link rel="stylesheet" href="/lens.css"><script defer src="/lens.js"></script>
+<script src="/attention.js" defer></script>
+<script src="/catchup.js" defer></script>
+<script src="/handoff.js" defer></script>
+<script src="/inspect.js" defer></script>
+<script src="/stq.js" defer></script>
+<link rel="stylesheet" href="/repositories.css">
+<script src="/repositories.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img width="34" height="34" src="/stqueue.png" alt="">ST<span>Queue</span></div>
+  <nav class="main-tabs" aria-label="Dashboard"><a href="/" aria-current="page">Overview</a><a href="/attention">Needs You<b id="needCount"></b></a><a href="/agents">Agents<b id="agentCount"></b></a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></nav>
+  <div class="machine" id="machine">LOCAL</div>
+  <button class="lx-open" id="releases">Releases</button>
+  <div class="repo-controls">
+    <select id="repo" aria-label="Repository"><option value="">All repositories</option></select>
+    <button type="button" id="repoAdd" aria-haspopup="dialog" title="Add a GitHub repository">+ Repo</button>
+  </div>
+  <div class="spacer"></div>
+  <span id="sync" class="state">Connecting</span>
+  <a class="api" href="/api/status" target="_blank" rel="noreferrer">{ } API</a>
+  <time id="time"></time>
+</header>
+<dialog id="fleetManager" aria-labelledby="fleetTitle">
+  <div class="fm-head"><div><small id="fmHost">STQ / LOCAL</small><h2 id="fleetTitle">Runner manager</h2></div>
+    <button id="fmClose">Close</button></div>
+  <div class="fm-body">
+    <div id="fmNotice" role="status" hidden></div>
+    <div id="fmBrowse">
+      <div class="fm-tabs" aria-label="Runner tools">
+        <button type="button" id="fmServices" aria-pressed="true">Services</button>
+        <button type="button" id="fmHealth" aria-pressed="false">Health <span id="fmHealthCount"></span></button>
+        <button type="button" id="fmTemplates" aria-pressed="false">Templates</button>
+        <button type="button" id="fmMaintenance" aria-pressed="false">Maintenance <span id="fmCount"></span></button>
+      </div>
+      <div class="fm-toolbar" id="fmPicker"><select id="fmRepo" aria-label="Runner repository"></select><button id="fmRefresh">Refresh</button></div>
+      <div id="fmServiceBody">
+      <div id="fmTotals"></div><div id="fmList"></div>
+      <div class="fm-install" id="fmInstaller">
+        <h3>Install a runner</h3>
+        <div class="fm-form"><label>Operating system<select id="fmPlatform"><option value="LINUX">Linux · WSL2</option><option value="WIN">Windows</option></select></label>
+          <label>Slot<input id="fmSlot" type="number" min="1" max="99" step="1"></label>
+          <button class="fm-ok" id="fmInstall">Review install →</button></div>
+        <label id="ftChoice">Runner template<select id="ftSelect"></select></label>
+        <div id="fmProposed"></div>
+        <div id="ftChecks"></div>
+        <button id="fpResolve" type="button" hidden>Review dependencies →</button>
+        <p>One private repository per registration. STQ installs the official runner as a service under a dedicated account. Project dependencies and workflow routing stay separate.</p>
+      </div>
+      </div>
+      <section id="ftPanel" hidden>
+        <div id="ftShelf">
+          <div class="ft-head"><div><h3>Runner templates</h3><small>Shared across repositories on this PC</small></div><button class="fm-ok" id="ftNew">+ New template</button></div>
+          <div id="ftItems"></div>
+        </div>
+        <form id="ftEditor" hidden>
+          <div class="ft-head"><h3 id="ftTitle">New template</h3><button type="button" id="ftCancel">Cancel</button></div>
+          <div class="ft-pair">
+            <label>Template name<input id="ftName" maxlength="48" required placeholder="Web build" autocomplete="off"></label>
+            <label>Platform<select id="ftOS"><option value="LINUX">Linux · WSL2</option><option value="WIN">Windows</option></select></label>
+          </div>
+          <label>Additional GitHub labels<input id="ftLabels" placeholder="web, build" autocomplete="off" spellcheck="false" maxlength="180"></label>
+          <small id="ftBase"></small>
+          <fieldset><legend>Required host tools</legend><div id="ftTools"></div></fieldset>
+          <div class="ft-pair">
+            <label>Free disk · GiB<input type="number" id="ftDisk" min="0" max="4096" required></label>
+            <label>Available RAM · GiB<input type="number" id="ftRam" min="0" max="1024" required></label>
+          </div>
+          <div id="ftPreview" aria-live="polite"></div>
+          <p>Zero skips a resource check. STQ checks common system locations before install. Verify versions and access in a job. Saving updates comparisons only.</p>
+          <div class="ft-actions"><button type="submit" id="ftSave" class="fm-ok">Save template</button></div>
+        </form>
+      </section>
+      <section id="fhPanel" hidden>
+        <div class="ft-head"><div><h3>Service health</h3><small id="fhStamp"></small></div><button id="fhScan">Check now</button></div>
+        <div id="fhHosts"></div>
+        <div class="ft-head"><b id="fhCount"></b><button id="fhFilter" aria-pressed="false">Needs attention</button></div>
+        <div id="fhList"></div>
+        <p>Checks cover local bindings and standard tool locations on this PC. They do not verify versions, job permissions or network access.</p>
+      </section>
+      <section id="fmSession" hidden>
+        <div id="fmLive"></div>
+        <div id="fmActive"></div>
+        <div class="fm-section"><h3>Queue &amp; capacity</h3><span>All monitored repositories</span></div>
+        <div id="fmQueues"></div>
+        <div class="fm-section"><h3>Start a session</h3><span>Up to 8 hours</span></div>
+        <label class="fm-scope"><input id="fmHostScope" type="checkbox"> Include all repositories on this PC</label>
+        <div id="fmModes">
+          <button data-mode="drain"><b>Drain</b><span>Stop each runner when idle.</span></button>
+          <button data-mode="recover"><b>Recover</b><span>Start a service after a confirmed outage.</span></button>
+          <button data-mode="balance"><b>Balance</b><span>Park spare capacity and wake it for compatible jobs. Includes recovery.</span></button>
+          <button data-mode="resume"><b>Resume parked</b><span>Start services stopped by STQ when resources allow.</span></button>
+        </div>
+        <p id="fmScopeNote"></p>
+        <p>GitHub assigns jobs. STQ adjusts which approved services are available and leaves runner labels and repository access intact.</p>
+      </section>
+      <details id="fmLog"><summary>Change history on this PC</summary><div id="fmEvents"></div></details>
+    </div>
+    <section id="fmReview" hidden>
+      <h3 id="fmAction"></h3><dl id="fmSummary"></dl>
+      <section id="fpReview" hidden>
+        <div class="ft-head"><strong id="fpCount"></strong><small id="fpTime"></small></div>
+        <div id="fpRoots"></div>
+        <details id="fpExtras"><summary id="fpExtraCount"></summary><div id="fpDependencies"></div></details>
+        <div id="fpBlocked" class="ft-check amber" hidden></div>
+      </section>
+      <p id="fmImpact"></p>
+      <label id="fmCheck"><span id="fmCheckText">Confirm runner name</span><input id="fmTyped" autocomplete="off" spellcheck="false"></label>
+      <div class="fm-toolbar"><button id="fmBack">Back</button><button class="fm-ok" id="fmApply" disabled>Confirm on PC</button></div>
+      <p id="fmExpiry">Reviews expire after 2 minutes. An additional confirmation appears on the PC.</p>
+    </section>
+  </div>
+</dialog>
+<dialog id="repoManager" aria-labelledby="reposTitle">
+  <div class="rm-head"><div><small>STQ / GitHub</small><h2 id="reposTitle">Add repository</h2></div>
+    <button type="button" id="rmClose" aria-label="Close repository manager">Close</button></div>
+  <div class="rm-content">
+    <form id="rmForm" autocomplete="off">
+      <label for="rmName">Repository name or GitHub URL</label>
+      <div class="rm-input"><input type="text" id="rmName" required placeholder="owner/repo" maxlength="240" spellcheck="false" autocapitalize="none" autofocus>
+        <button type="submit" id="rmCheck" class="rm-primary">Check access</button></div>
+    </form>
+    <div id="rmMsg" role="status" aria-live="polite"></div>
+    <div id="rmReview"></div>
+    <div id="rmBrowse"><div class="rm-row"><small>Recently updated</small><button type="button" id="rmLoad">Browse GitHub</button></div>
+      <div id="rmChoices"></div></div>
+    <div class="rm-monitored"><small id="rmCount">Monitoring</small><div id="rmList"></div></div>
+  </div>
+  <div class="rm-foot">Uses this PC’s GitHub CLI account. Paired viewers will see new repository activity. Runner registration and GitHub permissions stay unchanged.</div>
+</dialog>
+<main>
+  <div class="alert" id="alert" hidden></div>
+  <div id="catchup"></div>
+  <section class="panel resources" aria-label="Host telemetry">
+    <div class="cap"><div class="bar"><h2>Host resources</h2><span class="muted" id="resourceNote"></span></div>
+    <div class="bar"><button id="openAudit" aria-expanded="false" aria-controls="breakdown">Load history ↓</button><div class="tabs" id="period"><button aria-pressed="true" data-period="5">5m</button><button aria-pressed="false" data-period="60">1h</button><button aria-pressed="false" data-period="1440">24h</button></div></div></div>
+    <div class="charts">
+      <div class="metric"><div><h3>CPU</h3><strong id="cpu">—</strong><small id="cpuNote">Sampling</small></div><canvas id="cpuLine" aria-label="CPU trend"></canvas></div>
+      <div class="metric"><div><h3>Memory</h3><strong id="memory">—</strong><small id="memoryNote">Sampling</small></div><canvas id="memoryLine" aria-label="Memory trend"></canvas></div>
+      <div class="metric"><div><h3>Disk active</h3><strong id="disk">—</strong><small id="diskNote">Sampling</small></div><canvas id="diskLine" aria-label="Disk activity trend"></canvas></div>
+    </div>
+    <div class="foot" id="host"></div>
+  </section>
+  <section class="panel" id="usage" aria-label="Actions usage">
+    <div class="usage-line">
+      <div><h3>Local runtime</h3><b id="localPct">—</b><span id="goal" class="muted"></span></div>
+      <div><h3>Job sample <span class="amber" id="sampleNote"></span></h3><b id="jobMix">—</b></div>
+      <div><h3>GitHub compute · est.</h3><b id="compute">—</b></div>
+      <div><h3>Artifacts · est. <span>now</span></h3><b id="pace">—</b></div>
+      <div class="bar">
+        <div class="tabs" id="usageRange" role="group" aria-label="Usage period">
+          <button data-range="day" aria-pressed="false">24h</button>
+          <button data-range="week" aria-pressed="true">7d</button>
+          <button data-range="month" aria-pressed="false" title="Month to date in UTC">MTD</button>
+        </div>
+        <button id="costInfo" aria-controls="usageDetails" aria-expanded="false">Details ↓</button>
+      </div>
+    </div>
+    <div id="usageDetails" hidden>
+      <div id="usageStats"></div>
+      <div class="foot">
+        <div id="topHosted"></div>
+        <span id="coverage"></span>
+        <span id="assumptions"></span>
+        <span>USD before allowances. Standard hosted jobs round up to whole minutes per job. Public standard runners and Dependabot updates are free. Artifact pace assumes the current GitHub inventory stays constant for a month. Cache, Packages and other account usage are excluded.</span>
+        <a href="https://docs.github.com/en/billing/reference/actions-runner-pricing" target="_blank" rel="noreferrer">GitHub pricing ↗</a>
+        <a href="/artifacts">Review artifacts →</a>
+      </div>
+    </div>
+  </section>
+  <section id="breakdown" hidden class="panel">
+    <div class="cap"><div class="bar"><h2>Load by active runners</h2><span class="muted">Last 24h · minute samples</span></div><a class="api" href="/api/audit" target="_blank" rel="noreferrer">Audit JSON ↗</a></div>
+    <div class="tablewrap"><table><thead><tr><th>Linux</th><th>Windows</th><th>Samples</th><th>CPU avg / peak</th><th>Disk avg / peak</th><th>Min free RAM</th><th>Max waiting</th><th>Last seen</th></tr></thead><tbody id="observations"></tbody></table></div>
+    <div class="foot">Each row groups host measurements by the runner counts at the end of each sample. Stale snapshots are excluded.</div>
+  </section>
+  <section class="panel" id="diagnostics" aria-label="Diagnostics">
+    <div class="cap">
+      <div class="bar"><h2>Diagnostics</h2><span id="stored" class="muted"></span></div>
+      <div class="bar diag-actions"><button id="casesBtn" aria-expanded="false" aria-controls="caseView">Failures</button><button id="doctorBtn" aria-expanded="false" aria-controls="doctorView">Runner Doctor</button></div>
+    </div>
+    <div id="caseView" hidden>
+      <div id="caseList" aria-label="Recent failed jobs"></div>
+      <article id="caseDetails"></article>
+    </div>
+    <div id="doctorView" hidden></div>
+    <div id="diagNote" class="foot" hidden></div>
+  </section>
+  <div class="layout">
+    <div class="stack">
+      <section class="panel">
+        <div class="cap"><div class="bar"><h2>Runners</h2><button id="fleetOpen" aria-haspopup="dialog">Manage runners</button><span id="busy" class="sub"></span></div><div id="fleet" class="bar"></div></div>
+        <button type="button" id="stqMaintStrip" hidden></button>
+        <div class="tablewrap"><table class="runners"><thead><tr><th>Runner</th><th>Job / workflow</th><th>PR / branch</th><th>Progress</th><th>Time / ETA</th></tr></thead>
+        <tbody id="runners"></tbody></table></div>
+      </section>
+      <section class="panel"><div class="cap"><div class="bar"><h2>Waiting</h2><span id="nqueue" class="sub"></span></div><span class="muted" id="oldest"></span></div>
+        <div class="tablewrap"><table class="waiting"><tbody id="queue"></tbody></table></div></section>
+    </div>
+    <div class="stack">
+      <section class="panel capacity">
+        <div class="cap"><h2>Parallel capacity</h2><span class="state" id="advice">Sampling</span></div>
+        <div id="pools"></div>
+        <div id="reason" class="foot"></div>
+      </section>
+      <section class="panel recent"><div class="cap"><h2>Completed</h2><div id="mode" class="tabs"><button aria-pressed="true" data-mode="runs">Runs</button><button aria-pressed="false" data-mode="jobs">Jobs</button><button aria-pressed="false" data-mode="failed">Failed</button></div></div>
+      <div class="tablewrap"><table class="log"><thead><tr><th>Ended</th><th id="logTitle">Workflow</th><th>Ref</th><th>Duration</th></tr></thead><tbody id="completed"></tbody></table></div></section>
+    </div>
+  </div>
+  <footer><span id="build">STQueue</span><span>Double-click a row for run details · Times are local · ~ estimated from successful jobs</span></footer>
+</main>
+</body></html>

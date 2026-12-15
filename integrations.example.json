@@ -1,0 +1,21 @@
+{
+  "machine": "DEV01",
+  "projects": [
+    {
+      "repo": "example/project",
+      "id": 123456789,
+      "notes": [
+        "docs/workstreams/"
+      ],
+      "minimums": [
+        {
+          "key": "client/version.py#CLIENT_VERSION",
+          "phrases": [
+            "requires client version"
+          ]
+        }
+      ],
+      "runners": []
+    }
+  ]
+}

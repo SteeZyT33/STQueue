@@ -1,0 +1,4 @@
+{
+  "repos": ["your-team/your-app", "your-team/your-library"],
+  "wsl": "Ubuntu-24.04"
+}

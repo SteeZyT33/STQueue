@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "review",
+      "name": "Review code",
+      "description": "Inspect one local checkout without editing it.",
+      "target": {
+        "read": "workspace",
+        "write": "none",
+        "network": "restricted",
+        "admin": "no",
+        "secrets": "none"
+      }
+    },
+    {
+      "id": "edit",
+      "name": "Edit code",
+      "description": "Change files inside one worktree and prepare a local patch.",
+      "target": {
+        "read": "workspace",
+        "write": "workspace",
+        "network": "restricted",
+        "admin": "no",
+        "secrets": "none"
+      }
+    },
+    {
+      "id": "test",
+      "name": "Run tests",
+      "description": "Read the project and send test output to a temporary folder.",
+      "target": {
+        "read": "workspace",
+        "write": "scratch",
+        "network": "restricted",
+        "admin": "no",
+        "secrets": "none"
+      }
+    },
+    {
+      "id": "ci",
+      "name": "Inspect CI",
+      "description": "Read checks for one repository through an approved endpoint.",
+      "target": {
+        "read": "none",
+        "write": "none",
+        "network": "scoped",
+        "admin": "no",
+        "secrets": "scoped"
+      }
+    }
+  ],
+  "fields": [
+    {
+      "id": "read",
+      "name": "File reads",
+      "choices": [
+        ["none", "None", "review", "This task needs the project files. Confirm the intended checkout."],
+        ["workspace", "Worktree", "hold", "Checking CI status requires no local file reads."],
+        ["machine", "System-wide", "hold", "Limit reads to the task. A broad read rule may expose private data outside the project."]
+      ]
+    },
+    {
+      "id": "write",
+      "name": "File writes",
+      "choices": [
+        ["none", "None", "review", "The task may need a place to write. Confirm its output location."],
+        ["scratch", "Temporary only", "review", "Check whether the task needs temporary output or edits inside the worktree."],
+        ["workspace", "Worktree", "hold", "Disable project edits for this task. Redirect any test output to an isolated temporary folder."],
+        ["machine", "Drive or system", "hold", "Remove drive-wide writes. Keep edits inside the intended worktree."]
+      ]
+    },
+    {
+      "id": "network",
+      "name": "Network",
+      "choices": [
+        ["restricted", "Restricted", "review", "Confirm that the approved CI endpoint is reachable."],
+        ["scoped", "Approved sites", "hold", "This local task needs no external endpoints."],
+        ["allowed", "Unrestricted", "hold", "Restrict outbound access to the endpoints the task needs."]
+      ]
+    },
+    {
+      "id": "admin",
+      "name": "Administrator",
+      "choices": [
+        ["no", "No", "review", "Confirm the runtime account."],
+        ["yes", "Yes", "hold", "Use an unprivileged account for this task."]
+      ]
+    },
+    {
+      "id": "secrets",
+      "name": "Credentials",
+      "choices": [
+        ["none", "None", "review", "Confirm how the agent will read this private repository’s checks."],
+        ["scoped", "Repo read-only", "hold", "Remove injected credentials for this local task."],
+        ["broad", "Broad or unscoped", "hold", "Remove inherited credentials. If CI needs a token, scope it to reading checks for this repository."]
+      ]
+    }
+  ],
+  "checks": {
+    "unknown": [
+      "review",
+      "Confirm this permission in the agent runtime."
+    ],
+    "broad": [
+      "hold",
+      "Choose a dedicated worktree. A drive or user profile covers unrelated files."
+    ],
+    "markers": [
+      "hold",
+      "Exclude sensitive files from the agent’s access, then recheck the intended worktree."
+    ],
+    "partial": [
+      "review",
+      "Some entries were skipped. Review the unscanned areas before starting."
+    ],
+    "missing": [
+      "review",
+      "Check the intended folder for sensitive filenames on the machine that will run the task."
+    ],
+    "stale": [
+      "review",
+      "The recorded policy is no longer current. Confirm a fresh proposal before launch."
+    ],
+    "reported": [
+      "review",
+      "These permissions are self-reported. Verify them in the remote runtime."
+    ],
+    "observed": [
+      "review",
+      "This is a recorded policy. Confirm the actual task and launch settings."
+    ],
+    "no_read": [
+      "review",
+      "Project writes are proposed without project reads. Check the intended access."
+    ]
+  }
+}

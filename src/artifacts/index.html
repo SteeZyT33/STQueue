@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Artifacts · STQueue</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/artifacts.css">
+<script src="/inspect.js" defer></script>
+<script src="/artifacts.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img width="34" height="34" src="/stqueue.png" alt="">ST<span>Queue</span></div>
+  <nav class="main-tabs" aria-label="Dashboard"><a href="/">Overview</a><a href="/attention">Needs You</a><a href="/agents">Agents</a><a href="/artifacts" aria-current="page">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></nav>
+  <div class="spacer"></div>
+  <select id="repo" aria-label="Repository"><option value="">All repositories</option></select>
+  <a class="api" href="/api/artifacts" target="_blank" rel="noreferrer">{ } API</a>
+</header>
+<main>
+  <div class="intro">
+    <div><h1>Artifact storage</h1><div id="fresh" class="muted" role="status">Connecting to the collector…</div></div>
+    <button id="refresh" disabled>↻ Refresh inventory</button>
+  </div>
+  <div id="integration" class="blue" role="status"></div>
+  <div id="notes" class="alert error-alert" role="status" hidden></div>
+  <div id="message" role="status" hidden></div>
+  <div id="cards" class="cards">
+    <button data-pick="local"><span class="label">Runner caches</span><strong>—</strong><small>Windows + WSL</small><progress max="100" value="0"></progress></button>
+    <button data-pick="archive"><span class="label">Local archive</span><strong>—</strong><small>Verified pairs</small><progress max="100" value="0"></progress></button>
+    <button data-pick="github"><span class="label">GitHub Actions</span><strong>—</strong><small>Unexpired artifacts</small><progress max="100" value="0"></progress></button>
+    <button data-pick="ready"><span class="label">Eligible for cleanup</span><strong>—</strong><small>Verified PR packages</small><progress max="100" value="0"></progress></button>
+  </div>
+  <details class="panel" id="space">
+    <summary>GitHub storage by artifact <span id="spaceTotal" class="muted">Reading inventory…</span></summary>
+    <div id="spaceRows"></div>
+    <div class="foot">All GitHub artifacts in the selected repository scope. The seven-day forecast assumes no new uploads. Publish jobs can still need these files.</div>
+  </details>
+  <section id="archiving" hidden class="panel" aria-label="Main build archive">
+    <div class="tools">
+      <div><h2>Main build archive</h2><div class="muted" id="archiveInfo">Reading local manifests…</div></div>
+      <div class="spacer"></div>
+      <button id="verifyArchive" disabled>Verify on disk</button>
+      <button id="planArchive" disabled>Review main builds</button>
+    </div>
+    <div class="foot"><span id="forecast"></span><span id="duplicates"></span></div>
+    <div id="archivePlan" hidden>
+      <div class="tools"><h2>Copy to this PC</h2><span class="muted" id="planScope"></span></div>
+      <div id="pairRows"></div>
+      <div class="tools"><label><input type="checkbox" id="pairAll"> All pairs</label><span id="copySize" class="muted"></span><div class="spacer"></div><button id="copyPairs" disabled>Copy and verify</button></div>
+      <div class="foot">Checks tags, releases, commit, publish status and both checksums. All GitHub files stay in place.</div>
+    </div>
+  </section>
+  <section class="panel" id="inventory" aria-label="Inventory">
+    <div class="tools">
+      <div class="tabs" id="sources"><button data-source="all" aria-pressed="true">All</button><button data-source="local">Cache</button><button data-source="archive" aria-pressed="false">Archive</button><button data-source="github">GitHub</button></div>
+      <input type="search" id="search" aria-label="Search artifacts" placeholder="Search builds, PRs, runs, branches…">
+      <select id="age" aria-label="Minimum age for archive review and PR cleanup"><option value="7">7+ days</option><option value="14">14+ days</option><option value="30">30+ days</option><option value="60">60+ days</option></select>
+      <label class="ready"><input type="checkbox" id="ready">Eligible only</label>
+    </div>
+    <div class="selection"><span id="selection">Select packages to review</span><button id="clear" hidden>Clear</button><div class="spacer"></div><button id="oldest" hidden>Select oldest</button><button id="review" disabled>Review cleanup →</button></div>
+    <div class="tablewrap"><table><thead><tr>
+      <th><input type="checkbox" id="all" aria-label="Select eligible files on this page" disabled></th>
+      <th>Storage</th><th>Artifact / repository</th><th>PR / run</th>
+      <th><button data-sort="created">Created ↓</button></th><th><button data-sort="bytes">Size</button></th>
+      <th>Expires</th><th>Cleanup</th>
+    </tr></thead><tbody id="files"></tbody></table></div>
+    <div class="pages"><span id="range"></span><div class="spacer"></div><button id="prev">‹ Previous</button><button id="next">Next ›</button></div>
+  </section>
+  <footer id="managedFooter">Only verified PR packages aged 7+ days can be removed. Runner caches expire on the next save after seven days. Main archives stay on this PC until manually removed. Storage estimates exclude future uploads and allowances.</footer>
+</main>
+<dialog id="confirm" aria-labelledby="title">
+  <h2 id="title">Review cleanup</h2><h3 id="scope"></h3>
+  <p id="warning"></p><div id="preview"></div>
+  <label>Type <b>DELETE</b> to confirm within two minutes<input id="typed" autocomplete="off" spellcheck="false"></label>
+  <div class="buttons"><button id="cancel">Cancel</button><button id="remove" disabled>Delete selected</button></div>
+</dialog>
+</body></html>
