@@ -1,0 +1,109 @@
+// Optional regression checks with Playwright and Chrome. No collector, credentials or network needed.
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { resolve } = require("node:path");
+const origin="http://127.0.0.1:47871",repo="example/build",other="example/web";
+const now=Math.floor(Date.now()/1000);
+const job={repo,id:23,run_id:45,attempt:1,workflow:"CI",job:"Compile",status:"in_progress",
+  runner:"Worker",sha:"f".repeat(40),pr:12,branch:"test",percent:51,progress:"~51%",duration_s:120,
+  wait_s:12,eta:"~01:56",url:"https://github.com/example/build/actions/runs/45/job/23"};
+const review={id:"risk",kind:"decision",intent:"review",source:"Agent access",repo,since:now,
+  title:"Review access · Agent",evidence:"Broad access",next:"Check the scope"};
+function disk(pr,overrides={}){
+  return {id:"item"+pr,repo,since:now-60,kind:"recovery",pr,source:"GitHub Actions",title:"test failed",
+    workflow:"CI",next:"Check the volume",pr_url:"https://github.com/example/build/pull/"+pr,
+    jobs:[{name:"test",runner:"GitHub Actions "+pr,confidence:"High",diagnosis:"Disk space exhausted",
+      url:"https://github.com/example/build/actions/runs/10/job/"+pr,...overrides}]};
+}
+function fixture(){
+  const repos=[repo,other];
+  return {schema:1,github_at:now,repos,audit_saved:true,notices:[],jobs:[],runs:[],
+    agent_counts:{paused:0},current:{time:now,busy:1,waiting:1,cpu_pct:23,ram_used_pct:40,disk_busy_pct:0},
+    attention:{schema:1,checked:now,github_at:now,repos,notes:[other+" · Waiting for the PR scan."],
+      items:[review,disk(2),disk(1),disk(3,{self_hosted:true}),disk(4,{confidence:"Low"}),
+        {...disk(5),repo:other}]},
+    runners:[{id:1,repo,name:"Worker",busy:true,online:true,os:"Linux",job}],
+    running:[job,{...job,repo:other,id:24,runner:"GitHub Actions 312"}],
+    job_totals:{[repo]:{running:1,waiting:1},[other]:{running:1}},
+    waiting:[{...job,id:25,status:"queued",runner:""}]};
+}
+const assets={
+  "/attention":"attention/index.html","/attention.js":"attention/view.js","/attention.css":"attention/style.css",
+  "/focus.js":"attention/focus.js","/focus.css":"attention/focus.css","/trace.css":"worktrees/trace.css",
+  "/mobile.js":"mobile/mobile.js","/mobile.css":"mobile/mobile.css","/nacl.js":"mobile/vendor/nacl-fast.min.js",
+  "/decisions.js":"mobile/decisions.js","/activity.css":"worktrees/activity.css","/activity.js":"worktrees/activity.js",
+  "/agents.js":"registry/view.js","/agent-audit.js":"registry/audit.js","/agents.css":"registry/style.css",
+  "/preflight.css":"registry/preflight.css","/preflight.js":"registry/preflight.js","/preflight.json":"registry/policy.json"
+};
+async function check(browser,phone){
+  const state=fixture(),errors=[];
+  const width=phone?390:1024;
+  const page=await browser.newPage({viewport:{width,height:830}});
+  page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(4500);
+  await page.route("**/*",route=>{
+    const req=route.request(),url=new URL(req.url()),p=url.pathname;
+    if(url.origin!==origin||req.method()!=="GET"){
+      errors.push("Unexpected request: "+req.method()+" "+p);
+      return route.abort();
+    }
+    if(p==="/api/status"||p==="/feed")return route.fulfill({json:state});
+    if(p==="/api/attention")return route.fulfill({json:state.attention});
+    if(p==="/")return route.fulfill({path:resolve("src",phone?"mobile/phone.html":"index.html")});
+    const file=assets[p]||(/^\/[\w-]+\.(js|css)$/.test(p)&&p.slice(1));
+    if(!file)return route.fulfill({status:404});
+    return route.fulfill({path:resolve("src",file)});
+  });
+  const find=selector=>page.locator(selector);
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const home=async()=>{await page.goto(origin);await find(".fq-jump").waitFor();await fits()};
+  try{
+    await home();
+    assert.match(await find(".fq-top").innerText(),/No agent approvals waiting/);
+    assert.match(await find(".fq-jump").innerText(),/2 running · 1 queued/);
+    assert.equal(await find(".fq-item").count(),4);
+    await find(phone?".repo select":"#repo").selectOption(repo);
+    assert.equal(await find(".fq-note").count(),0);
+    await find(".fq-jump").click();
+    await find(".fq-live").waitFor();
+    await fits();
+    assert.equal(await find(".fq-run").count(),2);
+    assert.match(await find(".fq-top").innerText(),/1 job running/);
+    await find(".fq-run").first().press("Enter");
+    await find("dialog[open]").first().waitFor();
+    await page.keyboard.press("Escape");
+    await find(".fq-item").filter({hasText:"2 test runs"}).click();
+    await find(".fq-refs").waitFor();
+    await fits();
+    assert.equal(await find(".fq-refs button").count(),2);
+    await find(".fq-refs button").first().click();
+    assert.match(await find(".na-primary").getAttribute("href"),/job\/1$/);
+    await find(".fq-back").click();
+    await find(".fq-refs button").last().click();
+    await find(".na-snooze").click();
+    await find(".na-tab.later").click();
+    assert.match(await find(".na-head").innerText(),/1 item in 1 group/);
+    if(phone)await find(".na-list .fq-item").click();
+    await find(".na-snooze").click();
+    assert.match(await find(".na-head").innerText(),/5 items in 4 groups/);
+    state.attention.items.push({...review,id:"hold",intent:"approval",title:"Action paused"});
+    state.agent_counts.paused=1;
+    await home();
+    assert.match(await find(".fq-top").innerText(),/1 agent approval waiting/);
+    assert.match(await find(".fq-hero").innerText(),/Action paused/);
+    assert.equal(await find(phone?"#needBell span":"#needCount").innerText(),phone?"1":"1 paused");
+    state.current.stale=true;
+    await home();
+    assert.match(await find(".fq-top").innerText(),/Status unconfirmed/);
+    assert.deepEqual(errors,[]);
+    console.log((phone?"Phone":"Desktop")+" brief, board, inbox and snooze passed");
+  }finally{
+    if(errors.length)console.error(errors);
+    await page.close();
+  }
+}
+(async()=>{
+  const browser=await chromium.launch({channel:"chrome",headless:true});
+  try{await check(browser,false);await check(browser,true)}
+  finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

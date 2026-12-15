@@ -104,8 +104,11 @@ impl Inbox {
         let mut items = vec![];
         let mut notes = vec![];
         let mut requests = 0;
-        for a in list(&s["registry"]["agents"]) {
-            if a["pause"]["state"] == "waiting" && requests < 12 {
+        let agents = &s["registry"]["agents"];
+        // Reserve the limited alert sample for paused actions before policy reviews.
+        for a in list(agents).filter(|a| a["pause"]["state"] == "waiting") {
+            requests += 1;
+            if requests <= 12 {
                 let p = &a["pause"];
                 let mut item = card(
                     "decision",
@@ -114,11 +117,13 @@ impl Inbox {
                     &format!("{} · {}", txt(p, "action"), txt(p, "target")),
                     "Review on an approval-paired phone. This request will expire automatically.",
                 );
+                item["intent"] = "approval".into();
                 item["agent_key"] = a["key"].clone();
                 item["repo"] = a["repo"].clone();
                 items.push(item);
-                requests += 1;
             }
+        }
+        for a in list(agents) {
             let drift = crate::registry::drift::pending(a);
             let active = matches!(txt(a, "health"), "fresh" | "observed");
             if !active && !drift {
@@ -163,6 +168,7 @@ impl Inbox {
                     "Verify the request with the agent owner before responding.",
                 )
             };
+            item["intent"] = if ask.is_empty() { "review" } else { "input" }.into();
             if (drift || high) && !ask.is_empty() {
                 item["evidence"] = format!("{reasons} · Agent request · {ask}").into()
             }
@@ -176,6 +182,9 @@ impl Inbox {
             item["agent_revision"] = a["revision"].clone();
             item["name"] = a["objective"].clone();
             items.push(item);
+        }
+        if !txt(&s["registry"], "warning").is_empty() {
+            notes.push("Agent alerts may be incomplete. Check the Agents page.".into());
         }
         if requests > 12 || s["registry"]["truncated"] == true {
             notes.push(
@@ -287,6 +296,7 @@ impl Inbox {
                     let mut v=bind(card("decision","Codex","Approval reported",
                         "The linked agent last reported an approval request. Its current status is unconfirmed.",
                         "Open the linked Codex conversation on the PC to review the exact request."),repo,task);
+                    v["intent"] = "reported".into();
                     v["event"] = latest["at"].clone();
                     items.push(v);
                 }
@@ -461,13 +471,16 @@ fn recoveries(
             repo,
             task,
         );
+        if request {
+            v["intent"] = "action".into();
+        }
         for k in ["branch", "sha", "workflow", "attempt", "run_id"] {
             v[k] = j[k].clone()
         }
         v["event"] = jobs.iter().map(|j| num(j, "end")).min().into();
         v["url"] =
             format!("https://github.com/{repo}/actions/runs/{run}/attempts/{attempt}").into();
-        v["jobs"]=Value::Array(jobs.iter().map(|job|json!({"name":job["job"],"runner":job["runner"],"step":job["step"],
+        v["jobs"]=Value::Array(jobs.iter().map(|job|json!({"name":job["job"],"runner":job["runner"],"self_hosted":job["self_hosted"],"step":job["step"],
             "status":job["status"],"id":job["id"],"diagnosis":job["diagnosis"]["title"],"confidence":job["diagnosis"]["confidence"],
             "url":format!("https://github.com/{repo}/actions/runs/{run}/job/{}",num(job,"id"))})).collect());
         // Collapse only high-confidence, identical provider limits on the same revision.
@@ -528,7 +541,7 @@ pub(crate) fn cli(args: &[String]) -> Result<(), String> {
         println!("{raw}");
         return Ok(());
     }
-    println!("Needs You · {} open", list(&s["items"]).count());
+    println!("Inbox · {} open", list(&s["items"]).count());
     for note in list(&s["notes"]) {
         println!("  {}", safe(note.as_str().unwrap_or("")))
     }
@@ -575,6 +588,27 @@ mod tests {
             .as_array()
             .unwrap()
             .clone()
+    }
+    #[test]
+    fn distinguish_paused_actions_from_policy_reviews() {
+        let mut s = board();
+        s["registry"]["agents"] = json!([{"id":"worker", "key":"worker", "health":"fresh",
+            "access":{"risk":"high"}, "pause":{"state":"waiting"}}]);
+        let alerts = items(&s);
+        assert_eq!(alerts.len(), 2);
+        assert_eq!(alerts[0]["intent"], "approval");
+        assert_eq!(alerts[1]["intent"], "review");
+        assert_ne!(alerts[0]["id"], alerts[1]["id"]);
+    }
+    #[test]
+    fn approvals_take_priority_when_sampling_reviews() {
+        let mut s = board();
+        let mut agents: Vec<_> = (0..12).map(|i| json!({"id":i.to_string(),"key":i.to_string(),"health":"fresh","access":{"risk":"high"}})).collect();
+        agents.push(json!({"id":"held","key":"held","pause":{"state":"waiting"}}));
+        s["registry"]["agents"] = agents.into();
+        let alerts = items(&s);
+        assert_eq!(alerts.len(), 12);
+        assert_eq!(alerts[0]["intent"], "approval");
     }
     #[test]
     fn group_only_matching_high_confidence_limits() {

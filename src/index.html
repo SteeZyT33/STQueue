@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/catchup.css">
 <link rel="stylesheet" href="/lens.css"><script defer src="/lens.js"></script>
+<script src="/focus.js" defer></script>
 <script src="/attention.js" defer></script>
 <script src="/catchup.js" defer></script>
 <script src="/handoff.js" defer></script>
@@ -15,21 +16,27 @@
 <script src="/stq.js" defer></script>
 <link rel="stylesheet" href="/repositories.css">
 <script src="/repositories.js" defer></script>
+<link rel="stylesheet" href="/focus.css">
 </head>
 <body>
 <header>
   <div class="brand"><img width="34" height="34" src="/stqueue.png" alt="">ST<span>Queue</span></div>
-  <nav class="main-tabs" aria-label="Dashboard"><a href="/" aria-current="page">Overview</a><a href="/attention">Needs You<b id="needCount"></b></a><a href="/agents">Agents<b id="agentCount"></b></a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></nav>
-  <div class="machine" id="machine">LOCAL</div>
-  <button class="lx-open" id="releases">Releases</button>
+  <nav class="main-tabs" aria-label="Dashboard"><a href="#" id="briefLink" aria-current="page">Daily brief</a><a href="/attention" id="inboxLink">Inbox<b id="needCount"></b></a><a href="#live" id="liveLink">Live board</a><a href="#details" id="detailsLink">Details</a></nav>
+  <details class="fq-tools" id="tools"><summary>Tools</summary>
+    <div>
+      <a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a>
+      <button type="button" id="releases">Releases</button>
+      <button type="button" id="manageLink">Runner manager</button>
+      <a href="/api/status" target="_blank" rel="noreferrer">Status API ↗</a>
+      <span id="machine">LOCAL</span><time id="time"></time>
+    </div>
+  </details>
   <div class="repo-controls">
     <select id="repo" aria-label="Repository"><option value="">All repositories</option></select>
     <button type="button" id="repoAdd" aria-haspopup="dialog" title="Add a GitHub repository">+ Repo</button>
   </div>
   <div class="spacer"></div>
   <span id="sync" class="state">Connecting</span>
-  <a class="api" href="/api/status" target="_blank" rel="noreferrer">{ } API</a>
-  <time id="time"></time>
 </header>
 <dialog id="fleetManager" aria-labelledby="fleetTitle">
   <div class="fm-head"><div><small id="fmHost">STQ / LOCAL</small><h2 id="fleetTitle">Runner manager</h2></div>
@@ -140,6 +147,9 @@
 </dialog>
 <main>
   <div class="alert" id="alert" hidden></div>
+  <button type="button" id="stqMaintStrip" hidden></button>
+  <section id="focus" aria-label="Overview"></section>
+  <div id="fullDashboard" hidden>
   <div id="catchup"></div>
   <section class="panel resources" aria-label="Host telemetry">
     <div class="cap"><div class="bar"><h2>Host resources</h2><span class="muted" id="resourceNote"></span></div>
@@ -199,7 +209,6 @@
     <div class="stack">
       <section class="panel">
         <div class="cap"><div class="bar"><h2>Runners</h2><button id="fleetOpen" aria-haspopup="dialog">Manage runners</button><span id="busy" class="sub"></span></div><div id="fleet" class="bar"></div></div>
-        <button type="button" id="stqMaintStrip" hidden></button>
         <div class="tablewrap"><table class="runners"><thead><tr><th>Runner</th><th>Job / workflow</th><th>PR / branch</th><th>Progress</th><th>Time / ETA</th></tr></thead>
         <tbody id="runners"></tbody></table></div>
       </section>
@@ -217,5 +226,6 @@
     </div>
   </div>
   <footer><span id="build">STQueue</span><span>Double-click a row for run details · Times are local · ~ estimated from successful jobs</span></footer>
+  </div>
 </main>
 </body></html>

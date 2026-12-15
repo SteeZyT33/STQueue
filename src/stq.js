@@ -321,6 +321,28 @@ function refresh(){
   if(!state)return;
   const filter=$("repo").value;
   const artifactLink=document.querySelector('a[href^="/artifacts"]');if(artifactLink)artifactLink.href="/artifacts"+(filter?"#repo="+encodeURIComponent(filter):"");
+  const strip=$("stqMaintStrip"),sessions=(state.maintenance?.rules||[]).filter(inRepo),parked=(state.maintenance?.parked||[]).filter(inRepo);
+  strip.hidden=!(sessions.length||parked.length);
+  strip.textContent="Maintenance  /  "+sessions.length+" monitored · "+parked.length+" parked"+(sessions.some(w=>w.phase==="paused")?" · check paused services":"")+"    →";
+  const live=location.hash==="#live";
+  const detailed=!!location.hash&&!live&&!["#brief","#repositories"].includes(location.hash);
+  $("fullDashboard").hidden=!detailed;
+  $("focus").hidden=detailed;
+  for(const id of ["briefLink","liveLink","detailsLink"]){
+    if(id===(detailed?"detailsLink":live?"liveLink":"briefLink"))$(id).setAttribute("aria-current","page");
+    else $(id).removeAttribute("aria-current");
+  }
+  $("inboxLink").href="/attention"+(filter?"#repo="+encodeURIComponent(filter):"");
+  const paused=Focus.pausedCount(state,filter);
+  $("needCount").textContent=paused?paused+" paused":"";
+  if(!detailed){
+    Focus.mount($("focus"),state,{
+      repo:filter,live,board:()=>{location.hash="live"},job:runInspector.show,
+      manage:()=>$("fleetOpen").click(),
+      open:(id,direct)=>{location.href="/attention#"+new URLSearchParams({repo:filter,[direct?"item":"group"]:id})}
+    });
+    return;
+  }
   Catchup.mount($("catchup"),state,filter,{
     online:()=>!!state,
     finding:f=>{
@@ -337,9 +359,6 @@ function refresh(){
       return r.json();
     }
   });
-  const strip=$("stqMaintStrip"),sessions=(state.maintenance?.rules||[]).filter(inRepo),parked=(state.maintenance?.parked||[]).filter(inRepo);
-  strip.hidden=!(sessions.length||parked.length);
-  strip.textContent="Maintenance  /  "+sessions.length+" monitored · "+parked.length+" parked"+(sessions.some(w=>w.phase==="paused")?" · check paused services":"")+"    →";
   const stamp=[state.github_at,state.current.time,filter].join("/");
   if(stamp!==lastTable){renderRows();lastTable=stamp}
   renderDiagnostics();
@@ -361,12 +380,11 @@ async function poll(){
     const res=await fetch("/api/status",{cache:"no-store",signal:AbortSignal.timeout(4000)});
     if(!res.ok)throw Error();
     state=await res.json();
+    $("machine").textContent=state.host?.name||"LOCAL";
     if(!repoInitialized&&Array.isArray(state.repos)){
       repoInitialized=true;
       if(!state.repos.length&&!location.hash)document.getElementById("repoAdd").click()
     }
-    $("needCount").textContent=state.attention_count||"";
-    $("agentCount").textContent=state.agent_counts?.total||"";
     if($("repo").options.length!==state.repos.length+1||state.repos.some((s,i)=>$("repo").options[i+1]?.value!==s)){
       const previous=$("repo").value;
       $("repo").replaceChildren(new Option("All repositories",""),...state.repos.map(r=>new Option(r,r)));
@@ -385,6 +403,9 @@ async function poll(){
     $("alert").hidden=false;$("alert").textContent="Dashboard disconnected. Keep STQueue running to resume updates.";
     $("sync").textContent="Disconnected";$("sync").className="state red";
     $("advice").textContent="Check";$("advice").className="state amber";$("reason").textContent="No current data";
+    $("focus").replaceChildren();
+    $("needCount").textContent="";
+    $("stqMaintStrip").hidden=true;
     state=null;lastTable="";lastBoard="";Catchup.disconnected();
   }
   if((period!==5 || !$("breakdown").hidden) && now()-lastAudit>30)loadAudit();
@@ -431,7 +452,15 @@ for(const key of ["mode","period"])$(key).addEventListener("click",e=>{
   refresh();syncClock();
 });
 $("repo").onchange=refresh;
-window.addEventListener("resize",()=>{if(state)renderMetrics()});
+$("manageLink").onclick=()=>$("fleetOpen").click();
+document.addEventListener("click",e=>{
+  if(!e.target.closest("#tools")||e.target.closest("#tools button,#tools a"))$("tools").open=false;
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&$("tools").open){$("tools").open=false;$("tools").querySelector("summary").focus()}
+});
+window.addEventListener("hashchange",()=>{lastTable="";lastBoard="";refresh()});
+window.addEventListener("resize",()=>{if(state&&!$("fullDashboard").hidden)renderMetrics()});
 setInterval(syncClock,1000);poll();
 
 /* Local PC service manager. No shell, credentials or paths pass through the form. */

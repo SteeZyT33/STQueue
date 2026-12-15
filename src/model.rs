@@ -433,6 +433,8 @@ pub struct Board {
     #[serde(default)]
     pub attention_count: usize,
     #[serde(default)]
+    pub paused_agents: usize,
+    #[serde(default)]
     pub usage: crate::usage::Usage,
     #[serde(default)]
     pub artifacts: crate::artifacts::Summary,

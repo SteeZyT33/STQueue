@@ -111,7 +111,7 @@ fn config() -> Result<Option<(Config, bool)>, String> {
         match a.as_str() {
             "-h" | "--help" => {
                 println!("A    Agents\nstq agent drift [--json]    Permission changes and reference history\nstq agent preflight --help    Review proposed agent permissions\nstq agent --help    Register agents, inspect check-ins or revoke access");
-                println!("N    Needs You inbox\nstq attention [--json]    Current decisions, blockers and recovery steps");
+                println!("N    Inbox\nstq attention [--json]    Current decisions, blockers and recovery steps");
                 println!("Ctrl+K or F2    Workflow controls\nF3              Worktrees and intent conflicts\nstq worktrees --help    Inspect open PRs, local checkouts and proposed behavior");
                 println!("stq usage [--json]    Local runner share and estimated GitHub costs");
                 println!("stq archive --help    Review main builds, copy or verify local archives");
@@ -467,7 +467,7 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                         if ui.web_active {
                             ui.info(host::open("http://127.0.0.1:47871/attention"))
                         } else {
-                            ui.info("Start the local STQueue dashboard to open Needs You.")
+                            ui.info("Start the local STQueue dashboard to open Inbox.")
                         }
                     }
                     KeyCode::Char('w' | 'W') => {

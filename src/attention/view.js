@@ -1,10 +1,11 @@
 "use strict";
 window.Attention=(()=>{
  const kinds=["decision","blocked","recovery"];
- const labels={all:"Open",decision:"Decisions",blocked:"Blocked",recovery:"Recovery",later:"Snoozed"};
+ const labels={all:"Open",decision:"Requests & reviews",blocked:"Blocked",recovery:"Recovery",later:"Snoozed"};
  const now=()=>Math.floor(Date.now()/1000), storageKey="stq.needs.snooze.1";
+ let drilling=false;
  let filter="all", selected="", scope="", last="", saved={};
- function reset(){filter="all";selected="";scope="";last=""}
+ function reset(){drilling=false;filter="all";selected="";scope="";last=""}
  function read(){
    try{const s=JSON.parse(localStorage.getItem(storageKey)||"{}");if(s&&typeof s==="object")saved=s}catch{}
    for(const [id,ts] of Object.entries(saved))if(!(ts>now()&&ts<=now()+3605))delete saved[id];
@@ -14,8 +15,11 @@ window.Attention=(()=>{
    try{localStorage.setItem(storageKey,JSON.stringify(saved))}catch{}
  }
  const age=t=>{const d=Math.max(0,now()-t);return !t?"—":d<60?d+"s":d<3600?Math.floor(d/60)+"m":d<86400?Math.floor(d/3600)+"h":Math.floor(d/86400)+"d"};
- const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ const clock=t=>new Date(t*1000).toLocaleString([],{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
  const within=(d,repo)=>(d?.items||[]).filter(i=>!i.repo||!repo||i.repo===repo);
+ function notesFor(d,repo){
+   return (d?.notes||[]).filter(note=>!repo||!d.repos.some(r=>r!==repo&&note.startsWith(r+" · ")));
+ }
  function count(d,repo=""){
    read();
    const items=within(d,repo), open=items.filter(i=>!saved[i.id]), later=items.length-open.length;
@@ -38,7 +42,7 @@ window.Attention=(()=>{
    const a=el("a",cls,title+" ↗"); a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;
  }
  const context=i=>i.pr?"#"+i.pr:i.branch||i.runner||"Host";
- const badge=i=>el("span","na-kind",i.kind);
+ const badge=i=>el("span","na-kind",i.intent||i.kind);
  function stamp(t,cls=""){
    const e=el("span",cls,age(t));e.dataset.naTime=t;e.title=new Date(t*1000).toLocaleString();return e;
  }
@@ -55,7 +59,7 @@ window.Attention=(()=>{
  function detail(i,opt,redraw){
    const panel=el("section","na-detail "+i.kind);
    panel.setAttribute("aria-label","Item details");
-   if(!opt.phone)panel.append(el("div","na-line",badge(i),el("span","na-source",i.source)),el("h2","",i.title));
+   panel.append(el("div","na-line",badge(i),el("span","na-source",i.source)),el("h2","",i.title));
    if(i.pr)panel.append(el("div","na-pr",link(i.pr_url,"#"+i.pr),el("strong","",i.name)));
    const meta=el("div","na-meta");
    for(const [name,value] of [["Source",opt.phone&&i.source],["Repo",i.repo],["Author",i.author&&"@"+i.author],["Branch",i.branch],["Commit",i.sha?.slice(0,12)],["Run",i.run_id&&("#"+i.run_id+"  ·  attempt "+i.attempt)],["Workflow",i.workflow],[i.event?"Reported":"First seen",clock(i.since)]]){
@@ -93,7 +97,7 @@ window.Attention=(()=>{
      if(/^codex:\/\/threads\/[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(i.thread)){
        const a=el("a","","Open thread ↗");a.href=i.thread;actions.append(a);
      }
-     if(!i.pr&&!primary&&!i.agent_key){const a=el("a","","Host dashboard →");a.href="/";actions.append(a)}
+     if(!i.pr&&!primary&&!i.agent_key){const a=el("a","","Host dashboard →");a.href="/#details";actions.append(a)}
    }
    const controls=el("div","na-controls",handoffControl(report(i)),
      button("na-snooze",()=>{const restore=!!saved[i.id];change(i.id,!restore);selected="";if(restore)filter="all";redraw()},saved[i.id]?"Restore":"Snooze 1h"));
@@ -105,19 +109,27 @@ window.Attention=(()=>{
    const phone=!!opt.phone;
    const repo=opt.repo||"";
    if(scope!==repo){reset();scope=repo}
-   const stats=count(data,repo);
+   const stats=count(data,repo),notes=notesFor(data,repo);
    const items=within(data,repo);
    const rows=items.filter(i=>filter==="later"?saved[i.id]:!saved[i.id]&&(filter==="all"||filter===i.kind));
-   if(!rows.some(i=>i.id===selected))selected=phone?"":rows[0]?.id||"";
-   const signature=JSON.stringify([items,data.repos,data.notes,data.busy,data.waiting,data.linked_agents,data.checked,phone,repo,selected,filter,saved]);
+   const groups=Focus.groups(rows);
+   const compact=phone||matchMedia("(max-width:730px)").matches;
+   let group=groups.find(g=>g.rows.some(i=>i.id===selected));
+   if(!group){
+     group=compact?null:groups[0];
+     selected=group?.rows[0].id||"";
+     drilling=false;
+   }
+   const signature=JSON.stringify([items,data.repos,data.notes,data.busy,data.waiting,data.linked_agents,data.checked,phone,compact,repo,selected,drilling,filter,saved]);
    if(signature===last&&target.querySelector(".na-root")){
      for(const e of target.querySelectorAll("[data-na-time]"))e.textContent=age(+e.dataset.naTime);
      return;
    }
    const redraw=()=>{last="";if(opt.onChange)opt.onChange();else mount(target,data,opt)};
    const root=el("div","na-root"+(phone?" na-mobile":""));
-   const title=el("div","na-head",el("h1","","Needs You",el("span","na-num",String(stats.open))));
-   if(phone)title.append(button("na-back",opt.back,"Queue →"));
+   const summary=rows.length+(rows.length===1?" item":" items")+" in "+groups.length+(groups.length===1?" group":" groups");
+   const title=el("div","na-head",el("h1","","Review inbox"),el("span","fq-mono",summary));
+   if(phone)title.append(button("na-back",opt.back,"Home →"));
    const sub=el("div","na-status");
    if(data.repos.length>1){
      const select=el("select","");select.setAttribute("aria-label","Repository");
@@ -125,35 +137,47 @@ window.Attention=(()=>{
      select.value=repo;select.onchange=()=>opt.setRepo(select.value);
      sub.append(select);
    }
-   sub.append(el("span","",data.busy+" running"),el("span","",data.waiting+" queued"),el("span","",data.linked_agents+" linked agent"+(data.linked_agents===1?"":"s")));
-   root.append(title,sub);
-   for(const note of data.notes)root.append(el("div","na-info",note));
+   root.append(title);
+   if(sub.childElementCount)root.append(sub);
    const tabs=el("div","na-tabs");
    for(const key of Object.keys(labels)){
      const n=key==="all"?stats.open:key==="later"?stats.later:items.filter(i=>!saved[i.id]&&i.kind===key).length;
-     const b=button("na-tab "+key,()=>{filter=key;selected="";redraw()},labels[key],el("span","",String(n)));
+     const b=button("na-tab "+key,()=>{filter=key;selected="";drilling=false;redraw()},labels[key],el("span","",String(n)));
      b.setAttribute("aria-pressed",String(filter===key));tabs.append(b);
    }
    root.append(tabs);
    const list=el("div","na-list"), content=el("div","na-grid",list);
-   for(const i of rows){
-     const picked=i.id===selected;
-     const head=el("div","na-line",badge(i),el("span","na-ref",context(i)),el("span","na-age",saved[i.id]?"Until "+clock(saved[i.id]):stamp(i.since)));
-     const subtitle=[data.repos.length>1&&i.repo?.split("/")[1],i.workflow||i.name||i.source,i.sha?.slice(0,8)].filter(Boolean).join("  ·  ");
-     const b=button("na-item "+i.kind,()=>{selected=picked&&phone?"":i.id;redraw()},head,el("strong","",i.title),el("span","na-desc",subtitle));
-     b.dataset.key=i.id;b.setAttribute(phone?"aria-expanded":"aria-pressed",String(picked));
+   const show=(id,one)=>{
+     selected=id;drilling=one;redraw();
+     const pane=target.querySelector(".na-detail");
+     if(pane){
+       pane.tabIndex=-1;pane.focus({preventScroll:true});
+       if(compact||pane.getBoundingClientRect().top<0)pane.scrollIntoView({block:"start"});
+     }else if(compact)target.scrollIntoView({block:"start"});
+   };
+   if(!compact||!group)for(const g of groups){
+     const b=Focus.groupButton(g,id=>show(id,false),!repo&&data.repos.length>1);
+     b.setAttribute("aria-pressed",String(g===group));
      list.append(b);
-     if(phone&&picked)list.append(detail(i,opt,redraw));
    }
    if(!rows.length){
-     const pending=data.notes.length>0;
+     const pending=notes.length>0;
      const msg=filter==="later"?"No snoozed items":filter!=="all"?"No matching items":stats.later?"All open items snoozed":pending?"No items in this snapshot":"You’re caught up";
-     const explanation=filter==="later"?"Snooze a reminder for one hour on this device.":filter!=="all"?"Select Open to see other items.":stats.later?"Open Snoozed to restore an item.":pending?"Coverage is incomplete. Check the notice above.":"No current requests, confirmed conflicts or recent failures to review.";
+     const explanation=filter==="later"?"Snooze a reminder for one hour on this device.":filter!=="all"?"Select Open to see other items.":stats.later?"Open Snoozed to restore an item.":pending?"Coverage is incomplete. Check the notice below.":"No current requests, confirmed conflicts or recent failures to review.";
      root.append(el("div","na-empty",el("div","na-symbol",pending?"…":"✓"),el("h2","",msg),el("p","",explanation)));
    }else{
-     if(!phone)content.append(detail(rows.find(i=>i.id===selected),opt,redraw));
+     if(group){
+       const many=group.rows.length>1;
+       const panel=many&&!drilling?Focus.groupDetail(group,id=>show(id,true)):
+         detail(group.rows.find(i=>i.id===selected),opt,redraw);
+       if(many&&drilling)panel.prepend(button("fq-back",()=>show(group.rows[0].id,false),"‹ Back to group"));
+       else if(compact)panel.prepend(button("fq-back",()=>show("",false),"‹ All groups"));
+       if(compact)list.remove();
+       content.append(panel);
+     }
      root.append(content);
    }
+   for(const note of notes)root.append(el("div","fq-note",note));
    root.append(el("div","na-footer",
       el("span","","PR scan ",data.checked?stamp(data.checked):"pending",data.checked?" ago":""),el("span","","Snoozes apply to this browser only.")));
    const expanded=new Set([...target.querySelectorAll(".na-run[open]")].map(d=>d.dataset.attempt));
@@ -162,15 +186,16 @@ window.Attention=(()=>{
    last=signature;target.replaceChildren(root);
    if(focus)root.querySelectorAll("[data-key]").forEach(b=>{if(b.dataset.key===focus)b.focus({preventScroll:true})});
  }
- function select(id,repo){reset();scope=repo||"";selected=id||""}
+ function select(id,repo,asGroup=false){reset();scope=repo||"";selected=id||"";drilling=!!id&&!asGroup}
  function openItems(d,repo){read();return within(d,repo).filter(i=>!saved[i.id])}
- return {mount,count,reset,select,openItems};
+ return {mount,count,reset,select,openItems,notesFor};
 })();
 if(document.body.classList.contains("needs-page")){
  const root=document.getElementById("needs"),sync=document.getElementById("needSync");
  const params=new URLSearchParams(location.hash.slice(1));
  let data=null,repo=params.get("repo")||"",inflight=false;
- Attention.select(params.get("item"),repo);
+ Attention.select(params.get("item")||params.get("group"),repo,params.has("group"));
+ matchMedia("(max-width:730px)").addEventListener("change",()=>{Attention.reset();render()});
  function render(){
    if(data) Attention.mount(root,data,{repo,setRepo:r=>{repo=r;render()},onChange:render});
  }
