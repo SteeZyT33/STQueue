@@ -12,6 +12,6 @@ The current development branch is the security maintenance target. Older builds 
 - Keep access to GitHub, service accounts, package managers and local storage limited to what you need. Review host-wide operations and their target every time.
 - Pair phones only on trusted networks. Treat pairing URLs and agent profiles as credentials. Revoke access when a device is lost or changes hands.
 - An agent report describes what the integration observed. Preflight decisions cover only participating tools and do not sandbox other processes.
-- Avoid self-hosted runners for untrusted pull requests. This repository keeps Actions disabled. Review changes to the automation directory, CODEOWNERS, local service helper, package sources and updater with particular care.
+- Avoid self-hosted runners for untrusted pull requests. This repository runs checks on GitHub-hosted Windows machines with a read-only token. All external contributor workflows require approval. Only a manual owner run on main can enter the draft release job. Review changes to the automation directory, CODEOWNERS, local service helper, package sources and updater with particular care.
 
 If you suspect compromise, stop using the affected integration, revoke exposed credentials from a trusted device, and preserve a private record of relevant activity.
