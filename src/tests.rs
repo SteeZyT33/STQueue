@@ -236,6 +236,48 @@ fn queue_and_history_have_stable_time_order() {
     );
 }
 #[test]
+fn history_and_queue_keep_local_dates_clear_of_durations_and_links() {
+    let mut b = board();
+    let mut prior = finished(80, "failure");
+    prior.data.id = 777;
+    prior.start -= 86400;
+    prior.end -= 86400;
+    let yesterday = short_datetime(prior.end);
+    let today = short_datetime(b.jobs[4].end);
+    let created = short_datetime(b.jobs[1].created);
+    assert_ne!(&yesterday[..5], &today[..5]);
+    assert_eq!(today.len(), 11);
+    assert_eq!(&today[5..6], " ");
+    assert_eq!(&today[6..], &clock(b.jobs[4].end)[..5]);
+    assert_eq!(short_datetime(0), "--/-- --:--");
+    assert_eq!(short_datetime(i64::MAX), "--/-- --:--");
+    b.jobs.push(prior);
+    let mut ui = Ui::default();
+    ui.receive(b);
+    for width in [64, 83, 106, 112, 164, 240] {
+        ui.change(2);
+        ui.fail_only = true;
+        let history = screen(&mut ui, width, 25);
+        for (row, stamp) in history.lines().skip(6).take(2).zip([&today, &yesterday]) {
+            assert!(
+                row.contains("failure") && row.contains(&format!("01:20 {stamp}  ↗")),
+                "{row}"
+            );
+        }
+        ui.change(1);
+        let queue = screen(&mut ui, width, 25);
+        assert!(
+            queue
+                .lines()
+                .nth(6)
+                .unwrap()
+                .contains(&format!(" {created}  ↗")),
+            "{queue}"
+        );
+    }
+}
+
+#[test]
 fn wide_layout_keeps_selection_on_refresh_and_shows_branch_context() {
     let mut ui = Ui::default();
     ui.receive(board());
@@ -374,6 +416,7 @@ fn completed_workflows_have_attempt_links_and_do_not_duplicate() {
     let screen = screen(&mut ui, 142, 34);
     assert!(screen.contains("COMPLETED RUNS"));
     assert!(screen.contains("03:20"));
+    assert!(screen.contains(&short_datetime(timestamp("2026-12-12T12:03:20Z"))));
 }
 
 #[test]

@@ -8,15 +8,48 @@ pub fn now() -> i64 {
 pub fn timestamp(text: &str) -> i64 {
     OffsetDateTime::parse(text, &Rfc3339).map_or(0, |t| t.unix_timestamp())
 }
-pub fn clock(t: i64) -> String {
+fn local_time(t: i64) -> Option<OffsetDateTime> {
     if t <= 0 {
-        return "--:--:--".into();
+        return None;
     }
-    let Ok(utc) = OffsetDateTime::from_unix_timestamp(t) else {
-        return "--:--:--".into();
-    };
-    let dt = utc.to_offset(UtcOffset::local_offset_at(utc).unwrap_or(UtcOffset::UTC));
-    format!("{:02}:{:02}:{:02}", dt.hour(), dt.minute(), dt.second())
+    let utc = OffsetDateTime::from_unix_timestamp(t).ok()?;
+    utc.checked_to_offset(UtcOffset::local_offset_at(utc).unwrap_or(UtcOffset::UTC))
+}
+pub fn clock(t: i64) -> String {
+    local_time(t).map_or_else(
+        || "--:--:--".into(),
+        |dt| format!("{:02}:{:02}:{:02}", dt.hour(), dt.minute(), dt.second()),
+    )
+}
+pub fn short_datetime(t: i64) -> String {
+    local_time(t).map_or_else(
+        || "--/-- --:--".into(),
+        |dt| {
+            format!(
+                "{:02}/{:02} {:02}:{:02}",
+                dt.month() as u8,
+                dt.day(),
+                dt.hour(),
+                dt.minute()
+            )
+        },
+    )
+}
+pub fn full_datetime(t: i64) -> String {
+    local_time(t).map_or_else(
+        || "—".into(),
+        |dt| {
+            format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                dt.year(),
+                dt.month() as u8,
+                dt.day(),
+                dt.hour(),
+                dt.minute(),
+                dt.second()
+            )
+        },
+    )
 }
 pub fn duration(t: i64) -> String {
     let t = t.max(0);
