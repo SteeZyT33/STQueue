@@ -419,6 +419,7 @@ mod tests {
             "/api/diagnostics",
             "/api/status",
             "/api/worktree-actions",
+            "/api/handoff",
             "/api/preflight",
             "/api/agent-reference",
             "/api/worktrees/company/repo",

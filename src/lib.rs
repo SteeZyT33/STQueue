@@ -15,6 +15,7 @@ pub fn local_catchup() -> Result<String, String> {
 }
 mod disk;
 mod github;
+mod handoff;
 mod host;
 mod inspect;
 mod investigation;
@@ -432,6 +433,7 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                     KeyCode::Char(n @ '1'..='8') => ui.change((n as usize) - ('1' as usize)),
                     KeyCode::Char('d' | 'D') => ui.change(5),
                     KeyCode::Char('x' | 'X') => ui.action('x'),
+                    KeyCode::Char('m' | 'M') => ui.action('m'),
                     KeyCode::Tab | KeyCode::Right => ui.change(ui.tab + 1),
                     KeyCode::BackTab | KeyCode::Left => ui.change(ui.tab + TABS.len() - 1),
                     KeyCode::Char('j') | KeyCode::Down => ui.shift(1),

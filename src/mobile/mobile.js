@@ -360,7 +360,7 @@ function openRecord(j,run=false,child=false){
    const d=finding.diagnosis;
    const proof=el("div","finding",row(nameTag(d.title),label(d.confidence==="Pending"?"Pending":d.confidence+" confidence","warn")),
        span("Evidence · "+d.source,"label"),el("p","proof",d.evidence),span("Next check","label"),el("p","",d.next));
-   if(d.source!=="pending")proof.append(handoffControl(finding.handoff));
+   if(d.source!=="pending")proof.append(handoffControl(finding.handoff,finding));
    list.push(proof);
  }
  if(j.status==="in_progress"){

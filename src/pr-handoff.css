@@ -1,0 +1,42 @@
+/* The review dialog floats above the polling views, so edits survive a refresh. */
+.prh-launch{font:600 13px "Segoe UI",system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+.na-controls .handoff{display:flex;flex-wrap:wrap;gap:6px}
+.na-controls .handoff .prh-launch,.case-tools .handoff .prh-launch,.links .prh-launch,.peer .prh-launch{background:#10241f;border:1px solid #2a594a;border-radius:6px;color:#67ecaf;padding:8px 11px}
+.na-controls .handoff .prh-launch:hover,.case-tools .handoff .prh-launch:hover,.prh-launch:hover{border-color:#54eaaa}
+.na-controls .handoff [role=status]:empty,.case-tools .handoff [role=status]:empty{display:none}
+.na-controls .handoff [role=status]{flex-basis:100%}
+.case-tools .handoff{gap:7px}
+#peers .peer{flex-wrap:wrap}
+#peers .peer .prh-launch{font-size:12px}
+#prh-dialog{
+  --fg:#ecf5f1;--hint:#acc1c4;--mint:#60efb1;--edge:#2e4545;
+  box-sizing:border-box;color-scheme:dark;margin:auto;width:min(550px,95vw);max-width:95vw;max-height:92vh;
+  padding:22px 24px;overflow:auto;border:1px solid #32544b;border-radius:12px;box-shadow:0 20px 80px #0009;
+  background:#10191c;color:var(--fg);font:15px/1.45 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere
+}
+#prh-dialog::backdrop{background:#010806c9}
+#prh-dialog [hidden],#prh-dialog p:empty{display:none}
+#prh-dialog *{box-sizing:border-box}
+#prh-dialog h2{font:650 23px/1.3 "Segoe UI",system-ui,sans-serif;color:inherit;letter-spacing:-.5px;margin:0}
+#prh-dialog .prh-row,#prh-dialog .prh-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+#prh-dialog .prh-target{border-bottom:1px solid var(--edge);margin:12px 0 16px;padding-bottom:14px;font:13px/1.5 var(--mono)}
+#prh-dialog a{color:#81d0ff;text-decoration:none}
+#prh-dialog a:hover{text-decoration:underline}
+#prh-dialog code{font:13px var(--mono);color:var(--hint)}
+#prh-dialog .prh-content,#prh-dialog fieldset,#prh-dialog label{display:grid;gap:14px;padding:0;border:0;margin:0;min-width:0;grid-template-columns:minmax(0,1fr)}
+#prh-dialog label{gap:6px;font-weight:600;font-size:14px}
+#prh-dialog :is(input,select,textarea,pre,button){margin:0;min-height:38px;height:auto;border:1px solid var(--edge);background:#091114;color:var(--fg);border-radius:6px;padding:10px 12px;font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+#prh-dialog :is(input,select,textarea,pre){width:100%;max-width:100%;min-width:0}
+#prh-dialog textarea{resize:vertical;min-height:120px}
+#prh-dialog pre{font:13px/1.6 var(--mono);white-space:pre-wrap;max-height:42vh;overflow:auto}
+#prh-dialog .prh-actions{justify-content:flex-end;padding-top:14px;border-top:1px solid var(--edge)}
+#prh-dialog button{cursor:pointer;font-weight:600;padding:8px 14px}
+#prh-dialog button.prh-primary{background:var(--mint);border-color:var(--mint);color:#08251a}
+#prh-dialog button:disabled{opacity:.5;cursor:default}
+#prh-dialog button:hover:not(:disabled){border-color:var(--mint);filter:brightness(1.08)}
+#prh-dialog :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#prh-dialog p{margin:0;font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+#prh-dialog .prh-help{color:var(--hint)}
+#prh-dialog .prh-warn{color:#ffcb79}
+#prh-dialog .prh-error{color:#ff9491}
+@media(max-width:540px){#prh-dialog{padding:16px}#prh-dialog :is(input,textarea,select){font-size:16px}.na-root .na-controls{flex-wrap:wrap}}

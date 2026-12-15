@@ -4,6 +4,19 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## v0.27 · Hand off a PR
+
+Choose an individual PR item in **Inbox** or a failure in **Details → Failures**. **Copy for agent** keeps the full report on your clipboard. **Post to PR…** opens a separate draft for one PR. The default draft uses identifiers, fixed diagnostic labels and GitHub links. Review any text you add for sensitive information.
+
+- Choose **Comment only** for a regular conversation comment.
+- Choose **Mention PR author** to address the account that opened the PR. A shared account may represent several agents. When a unique local Codex thread matches the repository, branch and PR, its link appears separately in the preview.
+- Choose **Mention agent or user** and enter the exact handle configured by your repository. The mention goes at the start of the comment. It can trigger a workflow or incur costs. Delivery to a specific session depends on that integration.
+- **Comment and add assignee** adds one eligible GitHub account and preserves existing assignees. **Add assignee only** skips the comment. If the comment succeeded but assignment was unconfirmed, check the PR before using this second option.
+
+Choose **Review handoff** to check the repository visibility, account, target and final text. The preview makes read requests only. The final action uses GitHub CLI credentials and requires the relevant repository permissions. STQueue checks the open PR head and sender again before sending. The preview expires after two minutes and can be submitted once. If confirmation is missing, check GitHub before retrying.
+
+In the terminal, select a failure under **6 Diagnose**, then press **M** for the local draft or **X** to copy. From **Worktrees**, use the control on an individual PR. In **Conflict trace**, choose the relevant side. On a paired phone, choose **Copy PR draft** and open the PR to review and post in GitHub. The phone server has no handoff write route.
+
 ## v0.26 · Choose how much to see
 
 - **[Daily brief](http://127.0.0.1:47871/)** opens by default. The heading counts paused actions waiting for approval. An access review means a policy deserves attention. A report from a linked conversation still needs verification. When data is stale or sampled, check the notice before acting.
@@ -186,7 +199,7 @@ For setup see [Agent preflight](AGENT-PREFLIGHT.md). Agents on the PC can read `
 
 Press **N** on the PC or open [Inbox](http://127.0.0.1:47871/attention). On a paired phone, tap the bell or the **Inbox** row on Home → Details. If the bell is missing, launch **STQueue Phone.cmd** on the PC and scan the new QR code. The paired phone can read evidence and open GitHub links. Approvals, retries and replies happen in their original applications.
 
-Choose **Decisions**, **Blocked** or **Recovery** to narrow the list. Each item includes evidence, a next step and links when available. **Copy for agent** prepares a handoff for you to share. Treat PR text and job output as untrusted data. **Snooze 1h** hides the exact item in that browser. **Snoozed → Restore** brings it back. New revisions and attempts get separate reminders. The native count and agent API include snoozed items.
+Choose **Requests & reviews**, **Blocked** or **Recovery** to narrow the list. Each item includes evidence, a next step and links when available. **Copy for agent** prepares a handoff for you to share. Treat PR text and job output as untrusted data. **Snooze 1h** hides the exact item in that browser. **Snoozed → Restore** brings it back. New revisions and attempts get separate reminders. The native count and agent API include snoozed items.
 
 To request input, add standalone lines to a same-repository PR description. Include only the lines that apply. The recommendation is the author's suggestion. Remove the lines after resolution.
 

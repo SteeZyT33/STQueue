@@ -60,6 +60,10 @@ function render(){
   });
   $('rows').innerHTML=rows.join('')||'<p class="empty">'+(local.length?'No matching worktrees':'No local checkout was found. Check the configured repository and its folder.')+'</p>';
   for(const button of $('rows').querySelectorAll('.treeRow')){
+    const t=local[Number(button.dataset.i)],checkout=t.checkout;
+    const pr=t.pr||(["open","blocked","conflicting","draft"].includes(checkout?.pr_state)&&checkout.number);
+    const draft=prDraft({...t,repo:report.repo,pr});
+    if(draft)button.nextElementSibling.querySelector(".links").append(PrHandoff.button(draft));
     if(opened.has(button.dataset.i))toggle(button);
   }
 }
@@ -115,6 +119,10 @@ function show(r){
     return '<div class="peer">'+link('https://github.com/'+r.repo+'/pull/'+Number(t.pr),'#'+t.pr)+'<span>'+esc(t.name)+'</span>'+
     (hits.length?'<a class="'+(risks?'dirty':'')+'" href="/conflicts#'+esc(new URLSearchParams({repo:r.repo,branch:t.branch}).toString())+'">'+(risks?risks+' review':hits.length+' shared')+' ↗</a>':'<small>—</small>')+'</div>'
   }).join('')||'<p class="empty">No additional open PRs in this scan</p>';
+  $('peers').querySelectorAll(".peer").forEach((row,i)=>{
+    const draft=prDraft({...peers[i],repo:r.repo});
+    if(draft)row.append(PrHandoff.button(draft));
+  });
 }
 async function load(){
  const id=++seq;

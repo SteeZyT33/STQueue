@@ -181,7 +181,7 @@ function showFinding(f){
   title.append(el("h2",d.title),el("span",d.confidence==="Pending"?"Pending":d.confidence+" confidence","sub"));
   const meta=[f.repo,f.workflow,f.runner||"Unassigned",f.branch,f.sha.slice(0,8)].join(" · ");
   const action=el("div",null,"case-tools");
-  if(d.source!=="pending")action.append(handoffControl(f.handoff));
+  if(d.source!=="pending")action.append(handoffControl(f.handoff,f));
   if(window.Lens)action.append(Lens.button(f));
   action.append(link("GitHub job ↗",f.url,f.job,"blue"));
   if(f.pr)action.append(ref(f));
@@ -324,6 +324,15 @@ function refresh(){
   const strip=$("stqMaintStrip"),sessions=(state.maintenance?.rules||[]).filter(inRepo),parked=(state.maintenance?.parked||[]).filter(inRepo);
   strip.hidden=!(sessions.length||parked.length);
   strip.textContent="Maintenance  /  "+sessions.length+" monitored · "+parked.length+" parked"+(sessions.some(w=>w.phase==="paused")?" · check paused services":"")+"    →";
+  // A typed link from the Rust viewer can open a draft, never submit a review.
+  const request=/^#handoff\/([1-9]\d*)$/.exec(location.hash);
+  if(request){
+    history.replaceState(null,"","#details");
+    const found=state.diagnostics?.failures?.find(f=>String(f.id)===request[1]);
+    const draft=prDraft(found);
+    if(draft)PrHandoff.open(draft);
+    else PrHandoff.unavailable();
+  }
   const live=location.hash==="#live";
   const detailed=!!location.hash&&!live&&!["#brief","#repositories"].includes(location.hash);
   $("fullDashboard").hidden=!detailed;

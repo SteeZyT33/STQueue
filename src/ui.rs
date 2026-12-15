@@ -296,6 +296,10 @@ impl Ui {
         if let Some(f) = self.rows().get(self.sel).and_then(|row| row.case) {
             let result = match k {
                 'x' => host::copy(&f.handoff, "Agent handoff"),
+                'm' if f.info["pr"].as_u64().is_some() && f.info["id"].as_u64().is_some() => {
+                    host::open(&format!("http://127.0.0.1:47871/#handoff/{}", f.info["id"]))
+                }
+                'm' => "Select a failure with a pull request".into(),
                 'g' => host::open(f.field("url")),
                 'p' => {
                     if f.field("pr_url").is_empty() {
@@ -311,8 +315,8 @@ impl Ui {
             self.info(result);
             return;
         }
-        if k == 'x' {
-            self.info("Select a failure in 6 Diagnose to copy its handoff");
+        if matches!(k, 'x' | 'm') {
+            self.info("Select a failure in 6 Diagnose for an agent handoff");
             return;
         }
         let res = match self.rows().get(self.sel).and_then(|row| {
@@ -841,7 +845,7 @@ impl Ui {
             if self.tab==7{
                 "Ctrl+K commands  ↑↓ select  Enter artifacts  W web  Q quit"
             }else if self.tab==5{
-                "Ctrl+K commands  I details  X copy for agent  G job  P PR"
+                "Ctrl+K commands  I details  X copy for agent  M PR handoff  G job  P PR"
             }else if w >= 121 {
                 "Ctrl+K commands  ↑↓ select  I details  G job  P PR  C SHA  Y URL  B repos  + add repo  F fails  U catch up  W web  R refresh  ? help"
             }else if w >= 108 {
@@ -1626,7 +1630,7 @@ impl Ui {
             "STQueue  /  S. Taylor Queue     ? or Esc to close",
             "1  Runners    2  Waiting    3  History    4  Health",
             "5  GitHub / other active jobs     F  Failures only",
-            "6  Diagnose   X  Copy for agent   7  Doctor   8  Artifacts",
+            "6  Diagnose   X  Copy for agent   M  PR handoff   7  Doctor   8  Artifacts",
             "Ctrl+K / F2 Commands   F3 Worktrees   N Inbox   A Agents   B Repos   + Add repo",
             "Up / Down  Select    I or double-click  Run details",
             "G or Enter  GitHub job    P  Pull request    Y  Copy link",
