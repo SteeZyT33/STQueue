@@ -29,4 +29,6 @@ Keep live tests opt-in. Do not attach raw job logs, real package archives, audit
 
 The repository owner can run **Actions → CI → Run workflow** on `main` with **Create an unpublished Windows release** selected. Verify that the Cargo version is new. After checks pass, a separate job builds the three executables, packages an explicit file list and creates a draft with a SHA-256 sidecar. Review the draft, checksum and release notes in GitHub before publishing. No push, tag or pull request publishes a release.
 
+Add release notes in `releases/v<version>.md` before merging the version bump. The draft and the ZIP use that file when present. Packaging collects license files from the locked Windows dependencies into `THIRD-PARTY-NOTICES.txt` and stops if a dependency lacks a notice.
+
 To inspect a package locally, use PowerShell 7 after a locked release build. Run `.\scripts\package.ps1` from a trusted checkout with a clean `dist` directory.

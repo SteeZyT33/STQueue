@@ -189,7 +189,7 @@ impl Ui {
                 .nth(y - start)
                 .and_then(|r| Some((Key::new(&r.repo, r.id, r.attempt)?, 0)))
         } else if (6..6 + self.page * self.pitch).contains(&y) && self.tab < 6 {
-            let col = Columns::new(self.width);
+            let col = Columns::new(self.width, self.tab);
             let first = (y - 6).is_multiple_of(self.pitch);
             let link = self.tab != 3
                 && first
@@ -301,11 +301,12 @@ impl Inspector {
             w - 2,
             &format!(
                 "{}   {}",
-                val(run, "sha"),
                 run["end"]
                     .as_i64()
-                    .map(|t| format!("Ended {}", clock(t)))
-                    .unwrap_or_default()
+                    .filter(|&t| t > 0)
+                    .map(|t| format!("Ended {}", full_datetime(t)))
+                    .unwrap_or_default(),
+                val(run, "sha")
             ),
             SUB,
         );

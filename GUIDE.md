@@ -4,6 +4,10 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## v0.25 · Read job history across days
+
+In the desktop and terminal views, **Ended** and **Created** use local time in `MM/DD HH:MM` format. The same convention appears in the completed runs list, recent failures and each idle runner’s last job. Double-click a completed run for the year and seconds. **Run** and **Wait** remain durations. Live rows still show estimated time left.
+
 ## v0.24 · Install missing template tools
 
 On the PC, open **Manage runners → Templates**, save a template with required tools and select **Review dependencies** on its card. The same review is available under **Services** when the selected template is missing tools. Check the target host, package list and versions. Expand individual rows for SHA-256 values. The preview only queries package metadata.

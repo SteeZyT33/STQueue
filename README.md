@@ -28,18 +28,23 @@ One Rust collector powers the terminal and browser. A paired phone can show prog
 
 ## Start on Windows
 
-If you have a [release ZIP](https://github.com/SteeZyT33/STQueue/releases), compare its SHA-256 with the accompanying checksum, extract the whole folder and keep the bundled service helper beside the application in its original subdirectory. You can skip the clone, build and copy steps below. Otherwise build from source.
+**Using a [release ZIP](https://github.com/SteeZyT33/STQueue/releases)** — Install [GitHub CLI](https://cli.github.com/), verify the ZIP against its SHA-256 file and extract the whole folder. The Windows binaries are unsigned. Keep the bundled helper in its original subdirectory. Open PowerShell in the extracted folder and skip to **Start the collector** below. The ZIP includes release notes and third-party notices.
 
-Use a trusted checkout on Windows 11 with [Git](https://git-scm.com/), [GitHub CLI](https://cli.github.com/), stable [Rust](https://rustup.rs/) with the MSVC toolchain, the Visual Studio C++ build tools and the Windows SDK. Sign in with an account that can read Actions data for the repositories you monitor. Some runner details require additional GitHub permissions.
+**Building from source** — Use a trusted checkout on Windows 11 with [Git](https://git-scm.com/), [GitHub CLI](https://cli.github.com/), stable [Rust](https://rustup.rs/) with the MSVC toolchain, the Visual Studio C++ build tools and the Windows SDK. Sign in with an account that can read Actions data for the repositories you monitor. Some runner details require additional GitHub permissions.
 
 From a fresh checkout, run these commands in PowerShell.
 
 ```powershell
 git clone https://github.com/SteeZyT33/STQueue.git
 Set-Location STQueue
-gh auth status
 cargo build --release --locked -j 2
 Copy-Item .\target\release\stq.exe, .\target\release\STQueue.exe, .\target\release\stq-mobile.exe -Destination .
+```
+
+**Start the collector** from either the extracted release or the source folder.
+
+```powershell
+gh auth status
 if (!(Test-Path -LiteralPath .\stq.json)) {
     '{"repos":[],"wsl":""}' | Set-Content -Encoding utf8 .\stq.json
 }

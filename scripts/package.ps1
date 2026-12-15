@@ -1,9 +1,10 @@
 # Package a clean x64 release. No runtime settings or workspaces enter the bundle.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-$metadata = cargo metadata --format-version 1 --locked --offline --no-deps | ConvertFrom-Json
-if ($LASTEXITCODE -or $metadata.packages.Count -ne 1) { throw 'Check Cargo metadata' }
-$version = $metadata.packages[0].version
+$metadata = cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json
+$app = @($metadata.packages | Where-Object { $_.id -eq $metadata.resolve.root })
+if ($LASTEXITCODE -or $app.Count -ne 1 -or $app[0].name -ne 'stqueue') { throw 'Check Cargo metadata' }
+$version = $app[0].version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable version' }
 $bin = Join-Path $metadata.target_directory 'release'
 if ((& "$bin\stq.exe" --version) -ne "STQueue $version") { throw 'Rebuild all release binaries first' }
@@ -21,6 +22,26 @@ foreach ($file in 'LICENSE','README.md','GUIDE.md','SECURITY.md','CONTRIBUTING.m
     'STQueue Phone.cmd','phone.ps1','stq-agent.py','stq.example.json','integrations.example.json',
     'assets\dashboard.png','assets\stqueue.svg','src\fleet\manage.ps1','src\mobile\vendor\LICENSE') {
     Copy-Item -LiteralPath $file -Destination (Join-Path $package $file)
+}
+# Collect notices from the pinned Windows dependency graph. Keep local paths out of the ZIP.
+$notices = foreach ($crate in ($metadata.packages | Sort-Object name,version)) {
+    if ($crate.id -eq $app[0].id) { continue }
+    $dir = Split-Path -Parent $crate.manifest_path
+    $files = @(Get-ChildItem -LiteralPath $dir -File |
+        Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE)([._-]|$)' } |
+        Sort-Object Name)
+    if (!$files.Count) { throw "Missing license for $($crate.name) $($crate.version)" }
+    "=== $($crate.name) $($crate.version) ($($crate.license)) ==="
+    foreach ($file in $files) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected license link' }
+        $file.Name
+        Get-Content -LiteralPath $file.FullName -Raw -Encoding utf8
+    }
+}
+$notices | Set-Content -LiteralPath "$package\THIRD-PARTY-NOTICES.txt" -Encoding utf8
+$notes = "releases/v$version.md"
+if (Test-Path -LiteralPath $notes -PathType Leaf) {
+    Copy-Item -LiteralPath $notes -Destination "$package\RELEASE-NOTES.md"
 }
 Compress-Archive -LiteralPath $package -DestinationPath $zip -CompressionLevel Optimal
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

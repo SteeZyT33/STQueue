@@ -401,7 +401,7 @@ impl Ui {
                     }
                     return;
                 }
-                let col = Columns::new(self.width);
+                let col = Columns::new(self.width, self.tab);
                 if self.tab != 3 && (y - 6).is_multiple_of(self.pitch) {
                     if x + 4 >= self.width {
                         self.action('g')
@@ -466,7 +466,7 @@ impl Ui {
             return;
         }
         let rows = self.rows();
-        let cols = Columns::new(w);
+        let cols = Columns::new(w, self.tab);
         cols.titles(&mut s, self.tab);
         let clock = if self.board.stale(t) && self.board.updated != 0 {
             self.board.updated
@@ -500,7 +500,7 @@ impl Ui {
                 1,
                 start,
                 w - 2,
-                "COMPLETED RUNS    ENDED      RESULT       DURATION    PR / REF     WORKFLOW      · Double-click for details",
+                "COMPLETED RUNS  ENDED        RESULT       DURATION    PR / REF     WORKFLOW      · Double-click for details",
                 SUB,
             );
             for (i, r) in self
@@ -517,8 +517,8 @@ impl Ui {
                     s.bg(y, 1, BAD);
                     s.bold(0, y, 1, "▌", RED)
                 }
-                s.at(1, y, 16, &fit(&r.repo, 16, true), SUB);
-                s.at(19, y, 9, &crate::model::clock(r.end), TEXT);
+                s.at(1, y, 15, &fit(&r.repo, 15, true), SUB);
+                s.at(17, y, 11, &short_datetime(r.end), TEXT);
                 s.at(
                     30,
                     y,
@@ -758,7 +758,7 @@ impl Ui {
                     "Recent failure   {}   {}   {}   F Failures",
                     reference(job),
                     job.data.name,
-                    clock(job.end)
+                    short_datetime(job.end)
                 ),
                 RED,
                 BAD,
@@ -950,7 +950,7 @@ impl Ui {
                                 s.w - 5,
                                 &format!(
                                     "Last  {}  {}  {}  ·  {}",
-                                    clock(last.end),
+                                    short_datetime(last.end),
                                     last.short_sha(),
                                     if c.branch == c.job {
                                         last.branch()
@@ -1007,7 +1007,7 @@ impl Ui {
                 &format!("{} {}", label, j.data.status),
                 AMBER,
             );
-            (duration(j.wait(t)), clock(j.created))
+            (duration(j.wait(t)), short_datetime(j.created))
         } else if self.tab == 2 {
             s.at(
                 c.meter,
@@ -1022,7 +1022,7 @@ impl Ui {
                     SUB
                 },
             );
-            (duration(j.elapsed(t)), clock(j.end))
+            (duration(j.elapsed(t)), short_datetime(j.end))
         } else {
             let (pc, label, remaining) = j.progress(t);
             let color = if label == "late" { AMBER } else { GREEN };
@@ -1037,7 +1037,7 @@ impl Ui {
         s.right(
             s.w - 5,
             y,
-            8,
+            c.time_width,
             &left,
             if left.starts_with('+') { AMBER } else { TEXT },
         );
@@ -1103,7 +1103,7 @@ impl Ui {
                             last.run.flow(),
                             last.data.name,
                             last.conclusion(),
-                            clock(last.end)
+                            short_datetime(last.end)
                         ),
                         if last.failed() { RED } else { TEXT },
                     );
@@ -1189,7 +1189,7 @@ impl Ui {
             format!(
                 "Pool   {}    Created {}    Wait {}",
                 j.pool(),
-                clock(j.created),
+                short_datetime(j.created),
                 duration(j.wait(t))
             )
         } else {
@@ -1539,7 +1539,7 @@ impl Ui {
             1,
             5,
             w - 2,
-            "ENDED      PR / REF    JOB                     FINDING",
+            "ENDED        PR / REF    JOB                   FINDING",
             SUB,
         );
         for (i, row) in rows.iter().enumerate().skip(self.first).take(self.page) {
@@ -1549,9 +1549,15 @@ impl Ui {
                 s.bg(at, 1, FAIL_PICK);
                 s.bold(0, at, 1, "▌", RED)
             }
-            s.at(1, at, 9, &clock(f.info["end"].as_i64().unwrap_or(0)), SUB);
-            s.at(12, at, 10, &f.reference(), BLUE);
-            s.at(24, at, 22, f.field("job"), TEXT);
+            s.at(
+                1,
+                at,
+                11,
+                &short_datetime(f.info["end"].as_i64().unwrap_or(0)),
+                SUB,
+            );
+            s.at(14, at, 10, &f.reference(), BLUE);
+            s.at(26, at, 20, f.field("job"), TEXT);
             s.write(48, at, w - 52, &f.diagnosis.title, RED, i == self.sel);
             s.at(w - 3, at, 2, "↗", BLUE);
         }
@@ -1644,9 +1650,10 @@ struct Columns {
     meter: usize,
     run: usize,
     left: usize,
+    time_width: usize,
 }
 impl Columns {
-    fn new(w: usize) -> Self {
+    fn new(w: usize, tab: usize) -> Self {
         let pr = if w >= 112 {
             24
         } else if w >= 83 {
@@ -1661,7 +1668,9 @@ impl Columns {
             0
         };
         let job = branch + extra;
-        let left = w - 13;
+        // Created and Ended span days. Keep the narrower ETA on live rows.
+        let time_width = if matches!(tab, 1 | 2) { 11 } else { 8 };
+        let left = w - 5 - time_width;
         let run = left - 8;
         // Reserve at most 22 cells for the actual bar, even on ultrawide displays.
         // Give the remaining space to job names and the distinguishing part of a ref.
@@ -1674,6 +1683,7 @@ impl Columns {
             meter,
             run,
             left,
+            time_width,
         }
     }
     fn reference(&self, j: &Job) -> String {
@@ -1719,7 +1729,7 @@ impl Columns {
         s.right(
             s.w - 5,
             y,
-            8,
+            self.time_width,
             match tab {
                 1 => "CREATED",
                 2 => "ENDED",
