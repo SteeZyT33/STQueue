@@ -208,7 +208,7 @@ window.Agents=(()=>{
    }
    if(!phone){
      const links=el("div","ag-links");
-     for(const [path,text] of [["/worktrees","Activity map"],["/attention","Needs You"]]){
+     for(const [path,text] of [["/worktrees","Activity map"],["/attention","Inbox"]]){
        const n=el("a","",text+" →");n.href=path;links.append(n)
      }
      body.append(links);

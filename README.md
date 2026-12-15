@@ -6,12 +6,12 @@
 
 ![Dashboard with four busy Linux and Windows runners, two idle slots, resource charts and recent runs](assets/dashboard.png)
 
-_The web dashboard with simulated job and resource data. The examples use fictional repositories._
+_The Details view with simulated job and resource data. The examples use fictional repositories._
 
 ## A day with STQueue
 
 - **A PR is waiting.** Match its requested labels to idle runners. In **Manage runners → Health**, check whether GitHub and the host agree about the local service.
-- **A build failed overnight.** Open **Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
+- **A build failed overnight.** Open **Inbox** to inspect related errors. For a time window, open **Details → Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
 - **A project needs a new runner.** Save a template for its platform, labels, tools and capacity. Review any host-wide dependency changes before registering a runner for a trusted private repository.
 
 One Rust collector powers the terminal and browser. A paired phone can show progress and handle explicitly enabled agent decisions. GitHub still schedules jobs.
@@ -20,7 +20,10 @@ One Rust collector powers the terminal and browser. A paired phone can show prog
 
 | View | Useful for |
 | --- | --- |
-| Overview and history | Follow jobs, estimated completion times, queue pressure, recent failures and recoveries. |
+| Daily brief | See pending agent approvals, the highest priority review and a short list of issues. |
+| Inbox | Investigate related failures by repository, open a specific job or PR and snooze individual reminders. |
+| Live board | Watch running and queued jobs, estimated completion times, runner availability and host load. |
+| Details | Inspect resource history, diagnostics, usage, completed runs and recoveries. |
 | Runner manager | Compare GitHub availability with Windows services and WSL systemd units. Review template requirements, package versions and maintenance actions. |
 | Worktrees | Trace branches, linked PRs, shared files and potential conflicts between agents. |
 | Releases and artifacts | Inspect releases, deployment activity and storage. Local archiving and cleanup require a compatible storage integration. |
@@ -51,7 +54,7 @@ if (!(Test-Path -LiteralPath .\stq.json)) {
 .\stq.exe --serve
 ```
 
-If GitHub CLI needs authentication, run `gh auth login` on your own PC. Keep the collector running. Open [Overview](http://127.0.0.1:47871/) and choose **+ Repo**. Enter a repository as `owner/name`. In a second terminal, use `.\stq.exe --summary` for a compact status report or `.\stq.exe --json` for the full snapshot.
+If GitHub CLI needs authentication, run `gh auth login` on your own PC. Keep the collector running. Open [Daily brief](http://127.0.0.1:47871/) and choose **+ Repo**. Enter a repository as `owner/name`. In a second terminal, use `.\stq.exe --summary` for a compact status report or `.\stq.exe --json` for the full snapshot.
 
 For the interactive terminal, run `.\stq.exe` and press **?** for keys or **W** for the browser. Use **Q** to exit. To enable Linux checks, set `wsl` to the name of a running WSL distribution as shown in [stq.example.json](stq.example.json), then restart the collector. Windows service diagnostics and runner management use PowerShell 7. WSL tools require a running guest with systemd.
 

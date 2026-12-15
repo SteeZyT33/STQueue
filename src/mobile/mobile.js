@@ -143,7 +143,24 @@ function usagePanel(){
    w.top_hosted?caption((w.top_hosted.compute_usd?"Highest estimated job cost":"Longest free hosted job")+" · "+w.top_hosted.job+" · "+w.top_hosted.reason+" · $"+w.top_hosted.compute_usd.toFixed(3)):null,
    caption("Sampled by completion time. USD before allowances. Storage assumes constant GitHub inventory. Cache excluded.")));
 }
+let homeMode="brief";
 function renderQueue(){
+ const tabs=el("div","fq-tabs");
+ for(const [mode,name] of [["brief","Daily brief"],["live","Live board"],["details","Details"]]){
+   const tab=button("",()=>{homeMode=mode;render()},name);
+   tab.setAttribute("aria-pressed",String(mode===homeMode));tabs.append(tab);
+ }
+ main.append(tabs);
+ if(homeMode==="details"){renderDetails();return}
+ const target=el("div","");
+ main.append(repository(),target);
+ Focus.mount(target,board,{
+   repo,live:homeMode==="live",offline:!connected,job:j=>openRecord(j),
+   board:()=>{homeMode="live";render()},
+   open:(id,direct)=>{Attention.select(id,repo,!direct);go("attention")}
+ });
+}
+function renderDetails(){
  const inFlight=active().filter(match),wait=board.waiting.filter(match);
  const offline=board.runners.filter(r=>!r.online&&match(r)).length;
  const n=repo?inFlight.length:board.current.busy;
@@ -152,7 +169,7 @@ function renderQueue(){
  main.append(el("div","title",heading),repository());
  const counts=Attention.count(board.attention,repo);
  if(counts.open||counts.later)main.append(button("needStrip",()=>go("attention"),
-   row(nameTag("Needs You"),label(counts.open+" open  ›")),sub(counts.summary)));
+   row(nameTag("Inbox"),label(counts.open+" open  ›")),sub(counts.summary)));
  const recap=el("div","");main.append(recap);
  Catchup.mount(recap,board,repo,{phone:true,online:()=>connected,
    finding:f=>openRecord(f),
@@ -299,10 +316,10 @@ function health(){
 function go(next){if(sheet.open)sheet.close();page=next;scrollTo(0,0);render()}
 function render(){
  if(!board)return;
- const bell=byId("needBell"),counts=Attention.count(board.attention);
+ const bell=byId("needBell"),paused=Focus.pausedCount(board,repo);
  bell.hidden=!board.attention;
- bell.querySelector("span").textContent=counts.open||"";
- bell.setAttribute("aria-label","Needs You · "+counts.open+" open");
+ bell.querySelector("span").textContent=paused||"";
+ bell.setAttribute("aria-label","Inbox"+(paused?" · "+paused+" paused":""));
  bell.setAttribute("aria-pressed",String(page==="attention"));
  if(!["attention","agents"].includes(page))main.replaceChildren();
  for(const b of document.querySelectorAll("nav button")){
@@ -427,7 +444,7 @@ async function poll(){
   Decisions.offline();
   Catchup.disconnected();
   banner("Connection lost. Check Wi-Fi and the STQueue collector. Showing the last snapshot.");
-  if(board&&page==="health")render();
+  if(board&&(page==="health"||page==="queue"))render();
  }finally{
   busy=false;
   if(!invalid&&!document.hidden)timer=setTimeout(poll,5000);

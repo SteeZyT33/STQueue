@@ -1,6 +1,6 @@
 [package]
 name = "stqueue"
-version = "0.25.0"
+version = "0.26.0"
 edition = "2021"
 description = "STQueue — a terminal monitor for self-hosted GitHub Actions"
 license = "MIT"

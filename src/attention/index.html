@@ -1,12 +1,14 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Needs You · STQueue</title>
+<title>Inbox · STQueue</title>
 <link rel="icon" href="/stqueue.png"><link rel="stylesheet" href="/trace.css"><link rel="stylesheet" href="/attention.css">
+<link rel="stylesheet" href="/focus.css"><script defer src="/focus.js"></script>
 <script defer src="/handoff.js"></script><script defer src="/attention.js"></script></head>
 <body class="needs-page">
 <header><a href="/" class="brand"><img src="/stqueue.png" width="30" height="30" alt="">ST<span>Queue</span></a>
-<nav aria-label="Dashboard"><a href="/">Overview</a><a aria-current="page" href="/attention">Needs You</a><a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></nav>
+<nav aria-label="Dashboard"><a href="/">Daily brief</a><a aria-current="page" href="/attention">Inbox</a><a href="/#live">Live board</a><a href="/#details">Details</a></nav>
+<details class="fq-tools"><summary>Tools</summary><div><a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></div></details>
 <span id="needSync" role="status">Connecting</span><button id="needRefresh">↻ Refresh</button></header>
 <main id="needs"><p>Reading the local collector…</p></main>
 </body></html>

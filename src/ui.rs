@@ -680,14 +680,18 @@ impl Ui {
             format!("{} rows", n)
         };
         if self.web_active {
-            let badge = format!("N Needs You {}", b.attention_count);
+            let badge = if b.paused_agents > 0 {
+                format!("N Inbox {} / {} paused", b.attention_count, b.paused_agents)
+            } else {
+                format!("N Inbox {}", b.attention_count)
+            };
             if w > x + badge.len() + 2 {
                 s.bold(
                     x + 1,
                     2,
                     badge.len(),
                     &badge,
-                    if b.attention_count > 0 { AMBER } else { SUB },
+                    if b.paused_agents > 0 { AMBER } else { SUB },
                 );
                 x += badge.len() + 1;
             }
@@ -1623,7 +1627,7 @@ impl Ui {
             "1  Runners    2  Waiting    3  History    4  Health",
             "5  GitHub / other active jobs     F  Failures only",
             "6  Diagnose   X  Copy for agent   7  Doctor   8  Artifacts",
-            "Ctrl+K / F2 Commands   F3 Worktrees   N Needs You   A Agents   B Repos   + Add repo",
+            "Ctrl+K / F2 Commands   F3 Worktrees   N Inbox   A Agents   B Repos   + Add repo",
             "Up / Down  Select    I or double-click  Run details",
             "G or Enter  GitHub job    P  Pull request    Y  Copy link",
             "C  Copy commit SHA   W  Open local web dashboard    U  Catch up",

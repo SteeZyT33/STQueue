@@ -198,7 +198,7 @@ window.Catchup=(()=>{
        controls.append(ranges,span("cu-interval",stamp(start)+" – "+stamp(end)));
        box.append(controls);
        const tabs=el("div","cu-tabs");
-       for(const [id,label,value] of [["needs","Needs You",alerts.length],["failed","Failed",groups.failed.length],["runs","Runs",runs.length],["agents","Agents",rows.length]]){
+       for(const [id,label,value] of [["needs","Inbox",alerts.length],["failed","Failed",groups.failed.length],["runs","Runs",runs.length],["agents","Agents",rows.length]]){
          const b=button("tab"+id,"",()=>openChange(id),label,span("",!cache&&["runs","failed"].includes(id)?"—":value));
          b.setAttribute("aria-pressed",String(mode===id));tabs.append(b);
        }

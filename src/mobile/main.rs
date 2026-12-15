@@ -209,6 +209,8 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
         Some("/preflight.css") => ("text/css", include_bytes!("../registry/preflight.css")),
         Some("/preflight.js") => (JS, include_bytes!("../registry/preflight.js")),
         Some("/preflight.json") => (JSON, include_bytes!("../registry/policy.json")),
+        Some("/focus.js") => (JS, include_bytes!("../attention/focus.js")),
+        Some("/focus.css") => ("text/css", include_bytes!("../attention/focus.css")),
         Some("/attention.js") => (JS, include_bytes!("../attention/view.js")),
         Some("/attention.css") => ("text/css", include_bytes!("../attention/style.css")),
         Some("/activity.js") => (JS, include_bytes!("../worktrees/activity.js")),

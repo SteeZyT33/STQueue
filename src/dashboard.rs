@@ -95,6 +95,9 @@ impl Dashboard {
         status["registry"] = registry.compact();
         status["agent_counts"] = status["registry"]["counts"].clone();
         b.agent_count = status["agent_counts"]["total"].as_u64().unwrap_or_default() as usize;
+        b.paused_agents = status["agent_counts"]["paused"]
+            .as_u64()
+            .unwrap_or_default() as usize;
         status["agent_activity"] =
             serde_json::Value::Array(self.data.lock().unwrap().agents.snapshot());
         let changed =
@@ -113,6 +116,21 @@ impl Dashboard {
             .filter(|j| !j.finished())
             .map(|j| crate::metrics::job_info(j, t))
             .collect();
+        // The runner table omits hosted jobs. Include a bounded sample for the live board.
+        let mut running = Vec::new();
+        let mut totals = serde_json::json!({});
+        for job in &ongoing {
+            let repo = job["repo"].as_str().unwrap_or_default();
+            let active = job["status"] == "in_progress";
+            let key = if active { "running" } else { "waiting" };
+            let count = totals[repo][key].as_u64().unwrap_or_default();
+            totals[repo][key] = (count + 1).into();
+            if active && running.len() < 40 {
+                running.push(job);
+            }
+        }
+        status["running"] = serde_json::json!(running);
+        status["job_totals"] = totals;
         let inbox = self.inbox.update(&status, t, &ongoing);
         b.attention_count = inbox["items"].as_array().map_or(0, Vec::len);
         let mut desktop = inbox.clone();
@@ -455,6 +473,12 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
             "text/html",
             include_bytes!("attention/index.html"),
         ),
+        Some("/focus.js") => (
+            "200 OK",
+            "text/javascript",
+            include_bytes!("attention/focus.js"),
+        ),
+        Some("/focus.css") => ("200 OK", "text/css", include_bytes!("attention/focus.css")),
         Some("/attention.js") => (
             "200 OK",
             "text/javascript",
