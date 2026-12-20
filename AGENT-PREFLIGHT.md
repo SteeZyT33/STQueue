@@ -2,6 +2,8 @@
 
 ## Share CI investigations
 
+Claude and Codex can also use [STQueue MCP](MCP.md). The MCP server shares this collector and its leases. Keep one session for the investigation. Different sessions with the same enrollment are separate investigators.
+
 Use this feature independently of the file hook. The collector must be running. Use Python 3.9+ on the agent computer. Each runtime gets a separate enrollment for each monitored repository. A CI-enabled profile can read that repository's open case summaries and claim investigations. Keep it outside the checkout and restrict it to the intended account.
 
 ### Collector setup

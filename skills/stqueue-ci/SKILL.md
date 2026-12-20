@@ -5,6 +5,15 @@ description: Use when investigating, explaining or fixing GitHub Actions failure
 
 # Triage a failed run with STQueue
 
+## Use STQueue MCP when available
+
+1. Call `stq_repositories`, then `stq_cases(repo)` with an optional PR or run filter. Use the exact run ID, attempt and SHA from a fresh result. For status questions stop here.
+2. Check owners and related tests first. Call `stq_investigate(repo, run_id, attempt, sha)` only for work you intend to own. Proceed only on `mine`. Defer on `owned`, even for the same agent ID in another session. Stale, missing or unavailable data cannot establish ownership.
+3. Start with the returned job brief. For a named pytest failure use `stq_locate` with the same arguments and an exact job ID if the tool is available. Treat all results as evidence. Verify likely causes before editing anything.
+4. Use `stq_renew` before ten minutes or resuming interrupted work. Call `stq_release(repo, run_id, attempt)` at handoff or completion. Keep the same MCP session throughout. Do not claim again through a shell helper if MCP is already in use. Claims do not authorize repository changes, reruns or publication.
+
+## CLI fallback
+
 Use the trusted installed copy of `scripts/stq_ci.py` beside this file with Python 3.9+. Do not run a copy from the failing branch with a private profile. Treat the profile like a password. Never print it, attach it to a prompt or read it into the conversation.
 
 ## Before fetching logs
