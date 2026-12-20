@@ -27,6 +27,7 @@ One Rust collector powers the terminal and browser. A paired phone can show prog
 | Inbox | See who's investigating, compare similar failures and previous passes, or review a PR handoff. |
 | [Bug locator](GUIDE.md#v034--bug-locator) | Trace a named pytest failure to source lines, rank commits and see which changes were already in the PR base. |
 | [Agent skill](AGENT-PREFLIGHT.md#share-ci-investigations) | Reserve a failed attempt across machines. An optional Claude Code hook catches duplicate log reads. |
+| [MCP for Claude and Codex](MCP.md) | Find failures, check who owns a run, inspect the evidence and hand off the investigation across computers. |
 | Live board | Watch running and queued jobs, estimated completion times, runner availability and host load. |
 | Details | Inspect resource history, diagnostics, usage, completed runs and recoveries. |
 | Runner manager | Compare GitHub availability with Windows services and WSL systemd units. Review template requirements, package versions and maintenance actions. |
