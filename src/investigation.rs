@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, PartialEq)]
 pub(crate) enum Key {
     Run(u64, u64),
+    Locate(u64),
     Graph(usize),
     Review(usize),
     Releases(usize),
@@ -25,6 +26,7 @@ pub(crate) fn key(path: &str) -> Option<Key> {
     let id = num(parts.next()?)?;
     let k = match name {
         "investigate" if id > 0 => Key::Run(id, num(parts.next()?).filter(|n| *n > 0)?),
+        "locate" if id > 0 => Key::Locate(id),
         "graph" => Key::Graph(id.try_into().ok()?),
         "review" => Key::Review(id.try_into().ok()?),
         "releases" => Key::Releases(id.try_into().ok()?),
@@ -201,6 +203,29 @@ impl Service {
                 summary["size"] = size.into();
                 summary
             }
+            Key::Locate(id) => {
+                let mut matches = rows(&s["diagnostics"]["failures"])
+                    .iter()
+                    .filter(|f| f["id"] == id && repos.contains(&f["repo"]));
+                let Some(f) = matches.next() else {
+                    return missing;
+                };
+                if matches.next().is_some() {
+                    return missing;
+                }
+                let key = format!(
+                    "locate:{}:{}:{}:{}:{}",
+                    f["repo"], id, f["run_id"], f["attempt"], f["sha"]
+                );
+                if let Some((_, _, report)) = cache.iter().find(|(k, _, _)| k == &key) {
+                    return report.clone();
+                }
+                let report = crate::locator::report(api, &s, f);
+                if report.get("error").is_some() {
+                    return report;
+                }
+                persist(&mut cache, key, report, 600)
+            }
             Key::Run(id, attempt) => {
                 let mut candidates = runs.iter().filter(|r| {
                     r["id"] == id && r["attempt"] == attempt && repos.contains(&r["repo"])
@@ -242,7 +267,7 @@ impl Service {
                     .find(|p| p["local"] == false && p["pr"] == r["pr"] && r["pr"].is_number())
                     .map(|t| &t["rev"]);
                 let failures:Vec<_>=rows(&s["diagnostics"]["failures"]).iter().filter(|f|matched(f,r)).take(12)
-                    .map(|f|json!({"job":f["job"],"step":f["step"],"id":f["id"],"runner":f["runner"]})).collect();
+                    .map(|f|json!({"job":f["job"],"step":f["step"],"id":f["id"],"runner":f["runner"],"runner_display":f["runner_display"],"locatable":crate::locator::supported(f)})).collect();
                 json!({"run":r,"commit":c,"agents":connections(&reg,r,&c,rows(&s["artifacts"]["inventories"]).iter().find(|p|p["repo"]==r["repo"]).and_then(|p|p["default_branch"].as_str()).unwrap_or("")),"head":head,"failures":failures})
             }
             Key::Graph(slot) | Key::Review(slot) => {
@@ -305,10 +330,14 @@ mod tests {
     use super::*;
     #[test]
     fn strict_input() {
+        assert_eq!(key("/locate/15"), Some(Key::Locate(15)));
         assert_eq!(key("/review/0"), Some(Key::Review(0)));
         assert_eq!(key("/releases/0"), Some(Key::Releases(0)));
         assert_eq!(key("/releases/0?repo=other"), None);
         for p in [
+            "/locate/01",
+            "/locate/0",
+            "/locate/1/x",
             "/review/-1",
             "/review/01",
             "/graph/1/",

@@ -127,7 +127,7 @@ function renderRows(){
     name.append(el("span",r.display||r.name,"runner"));name.title=r.repo+" · "+r.name+" · "+r.os;
     if(!$("repo").value&&state.repos.length>1)cell(row,name,el("small",r.repo.split("/").pop(),"muted"));else cell(row,name);
     if(!j){
-      const last=state.jobs.find(v=>v.runner===r.name&&v.repo===r.repo);
+      const last=state.jobs.find(v=>v.runner===r.name&&v.repo===r.repo&&(v.runner_id==null||v.runner_id===r.id));
       cell(row,el("span",!r.online?"Offline":r.busy?"Assigning…":"Idle",!r.online?"red":"muted"),
         el("small",last?"Last · "+last.job:r.os));
       if(last){
@@ -174,19 +174,22 @@ $("casesBtn").onclick=()=>toggleDiagnostic("cases");
 $("doctorBtn").onclick=()=>toggleDiagnostic("doctor");
 const caseKey=f=>f.repo+"/"+f.id;
 function showFinding(f){
+  f=state?.diagnostics?.failures.find(row=>caseKey(row)===caseKey(f))||f;
   const d=f.diagnosis, pane=$("caseDetails");
   selectedCase=caseKey(f);
   for(const b of $("caseList").children)b.setAttribute("aria-pressed",String(b.dataset.case===selectedCase));
   const title=el("div",null,"bar");
   title.append(el("h2",d.title),el("span",d.confidence==="Pending"?"Pending":d.confidence+" confidence","sub"));
-  const meta=[f.repo,f.workflow,f.runner||"Unassigned",f.branch,f.sha.slice(0,8)].join(" · ");
+  const meta=[f.repo,f.workflow,f.runner_display||f.runner||"Unassigned",f.branch,f.sha.slice(0,8)].join(" · ");
   const action=el("div",null,"case-tools");
-  if(d.source!=="pending")action.append(handoffControl(f.handoff));
+  if(d.source!=="pending")action.append(handoffControl(f.handoff,f));
   if(window.Lens)action.append(Lens.button(f));
   action.append(link("GitHub job ↗",f.url,f.job,"blue"));
   if(f.pr)action.append(ref(f));
   pane.replaceChildren(title,el("p",meta,"muted"),el("h3","Failed step","red"),el("p",f.step,"failed-step"),
-    el("h3","Evidence · "+d.source),el("p",d.evidence,"proof"),el("h3","Next check"),el("p",d.next),action);
+    el("h3","Evidence · "+d.source),el("p",d.evidence,"proof"),el("h3","Next check"),el("p",d.next));
+  window.LocalAI?.attach(pane,f);
+  pane.append(action);
 }
 function renderDiagnostics(){
   const d=state?.diagnostics;if(!d)return;
@@ -212,7 +215,7 @@ function renderDiagnostics(){
     }
   }
   if(diagnosticView!=="cases")return;
-  const stamp=JSON.stringify(failures.map(f=>[caseKey(f),f.diagnosis,f.similar]));
+  const stamp=JSON.stringify(failures.map(f=>[caseKey(f),f.diagnosis,f.similar,caseKey(f)===selectedCase?f.ai:null]));
   if(stamp===lastCases)return;
   lastCases=stamp;
   const list=$("caseList");list.replaceChildren();
@@ -321,6 +324,47 @@ function refresh(){
   if(!state)return;
   const filter=$("repo").value;
   const artifactLink=document.querySelector('a[href^="/artifacts"]');if(artifactLink)artifactLink.href="/artifacts"+(filter?"#repo="+encodeURIComponent(filter):"");
+  const strip=$("stqMaintStrip"),sessions=(state.maintenance?.rules||[]).filter(inRepo),parked=(state.maintenance?.parked||[]).filter(inRepo);
+  strip.hidden=!(sessions.length||parked.length);
+  strip.textContent="Maintenance  /  "+sessions.length+" monitored · "+parked.length+" parked"+(sessions.some(w=>w.phase==="paused")?" · check paused services":"")+"    →";
+  // A typed link from the Rust viewer can open a draft, never submit a review.
+  const request=/^#handoff\/([1-9]\d*)$/.exec(location.hash);
+  if(request){
+    history.replaceState(null,"","#details");
+    const found=state.diagnostics?.failures?.find(f=>String(f.id)===request[1]);
+    const draft=prDraft(found);
+    if(draft)PrHandoff.open(draft);
+    else PrHandoff.unavailable();
+  }
+  const explain=/^#explain\/([1-9]\d*)$/.exec(location.hash);
+  if(explain && state.diagnostics?.updated){
+    const row=state.diagnostics.failures.find(f=>String(f.id)===explain[1]);
+    history.replaceState(null,"","#details");
+    if(row&&filter&&row.repo!==filter){$("repo").value=row.repo;selectedCase=caseKey(row);location.hash="explain/"+row.id;return}
+    selectedCase=row?caseKey(row):"";
+    lastCases="";
+    if(diagnosticView!=="cases")toggleDiagnostic("cases");
+    requestAnimationFrame(()=>$("diagnostics").scrollIntoView({block:"start"}));
+  }
+  const live=location.hash==="#live";
+  const detailed=!!location.hash&&!live&&!["#brief","#repositories"].includes(location.hash);
+  $("fullDashboard").hidden=!detailed;
+  $("focus").hidden=detailed;
+  for(const id of ["briefLink","liveLink","detailsLink"]){
+    if(id===(detailed?"detailsLink":live?"liveLink":"briefLink"))$(id).setAttribute("aria-current","page");
+    else $(id).removeAttribute("aria-current");
+  }
+  $("inboxLink").href="/attention"+(filter?"#repo="+encodeURIComponent(filter):"");
+  const paused=Focus.pausedCount(state,filter);
+  $("needCount").textContent=paused?paused+" paused":"";
+  if(!detailed){
+    Focus.mount($("focus"),state,{
+      repo:filter,live,board:()=>{location.hash="live"},job:runInspector.show,
+      manage:()=>$("fleetOpen").click(),
+      open:(id,direct)=>{location.href="/attention#"+new URLSearchParams({repo:filter,[direct?"item":"group"]:id})}
+    });
+    return;
+  }
   Catchup.mount($("catchup"),state,filter,{
     online:()=>!!state,
     finding:f=>{
@@ -337,9 +381,6 @@ function refresh(){
       return r.json();
     }
   });
-  const strip=$("stqMaintStrip"),sessions=(state.maintenance?.rules||[]).filter(inRepo),parked=(state.maintenance?.parked||[]).filter(inRepo);
-  strip.hidden=!(sessions.length||parked.length);
-  strip.textContent="Maintenance  /  "+sessions.length+" monitored · "+parked.length+" parked"+(sessions.some(w=>w.phase==="paused")?" · check paused services":"")+"    →";
   const stamp=[state.github_at,state.current.time,filter].join("/");
   if(stamp!==lastTable){renderRows();lastTable=stamp}
   renderDiagnostics();
@@ -361,12 +402,11 @@ async function poll(){
     const res=await fetch("/api/status",{cache:"no-store",signal:AbortSignal.timeout(4000)});
     if(!res.ok)throw Error();
     state=await res.json();
+    $("machine").textContent=state.host?.name||"LOCAL";
     if(!repoInitialized&&Array.isArray(state.repos)){
       repoInitialized=true;
       if(!state.repos.length&&!location.hash)document.getElementById("repoAdd").click()
     }
-    $("needCount").textContent=state.attention_count||"";
-    $("agentCount").textContent=state.agent_counts?.total||"";
     if($("repo").options.length!==state.repos.length+1||state.repos.some((s,i)=>$("repo").options[i+1]?.value!==s)){
       const previous=$("repo").value;
       $("repo").replaceChildren(new Option("All repositories",""),...state.repos.map(r=>new Option(r,r)));
@@ -385,6 +425,9 @@ async function poll(){
     $("alert").hidden=false;$("alert").textContent="Dashboard disconnected. Keep STQueue running to resume updates.";
     $("sync").textContent="Disconnected";$("sync").className="state red";
     $("advice").textContent="Check";$("advice").className="state amber";$("reason").textContent="No current data";
+    $("focus").replaceChildren();
+    $("needCount").textContent="";
+    $("stqMaintStrip").hidden=true;
     state=null;lastTable="";lastBoard="";Catchup.disconnected();
   }
   if((period!==5 || !$("breakdown").hidden) && now()-lastAudit>30)loadAudit();
@@ -431,7 +474,15 @@ for(const key of ["mode","period"])$(key).addEventListener("click",e=>{
   refresh();syncClock();
 });
 $("repo").onchange=refresh;
-window.addEventListener("resize",()=>{if(state)renderMetrics()});
+$("manageLink").onclick=()=>$("fleetOpen").click();
+document.addEventListener("click",e=>{
+  if(!e.target.closest("#tools")||e.target.closest("#tools button,#tools a"))$("tools").open=false;
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&$("tools").open){$("tools").open=false;$("tools").querySelector("summary").focus()}
+});
+window.addEventListener("hashchange",()=>{lastTable="";lastBoard="";refresh()});
+window.addEventListener("resize",()=>{if(state&&!$("fullDashboard").hidden)renderMetrics()});
 setInterval(syncClock,1000);poll();
 
 /* Local PC service manager. No shell, credentials or paths pass through the form. */
@@ -630,7 +681,7 @@ setInterval(syncClock,1000);poll();
        detail.append(node("summary",attached.length+" linked comparison"+(attached.length===1?"":"s")));
        for(const l of attached){
          const row=node("div","","ft-actions");
-         row.append(node("small",l.repo+" / "+l.registered),buttons("Detach",()=>confirmInline(row,"Remove comparison?","Detach",
+         row.append(node("small",l.repo+" / "+Focus.runnerLabel({repo:l.repo,runner:l.registered},snapshot.runners)),buttons("Detach",()=>confirmInline(row,"Remove comparison?","Detach",
            ()=>change({kind:"forget",rid:l.rid,registered:l.registered},"Comparison detached."))));
          detail.append(row)
        }

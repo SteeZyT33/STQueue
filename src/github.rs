@@ -33,7 +33,7 @@ pub(crate) fn limited_output(
 ) -> Result<(bool, Vec<u8>), String> {
     process_output(cmd, seconds, limit, None)
 }
-fn process_output(
+pub(crate) fn process_output(
     cmd: &mut Command,
     seconds: u64,
     limit: u64,
@@ -96,8 +96,15 @@ impl Client {
         self.request("DELETE", &format!("repos/{repo}/actions/artifacts/{id}"))
             .map(|_| ())
     }
+    pub(crate) fn check_assignee(&self, repo: &str, login: &str) -> bool {
+        // This endpoint confirms eligibility with a 204 and no JSON body.
+        matches!(
+            self.exchange("GET", &format!("repos/{repo}/assignees/{login}"), None),
+            Ok((204, _))
+        )
+    }
     fn request(&self, method: &str, endpoint: &str) -> Result<Vec<u8>, String> {
-        self.exchange(method, endpoint, None)
+        self.exchange(method, endpoint, None).map(|(_, body)| body)
     }
     pub(crate) fn workflow_post(
         &self,
@@ -105,13 +112,34 @@ impl Client {
         body: Option<&serde_json::Value>,
     ) -> Result<Vec<u8>, String> {
         self.exchange("POST", endpoint, body.map(|v| v.to_string().into_bytes()))
+            .map(|(_, body)| body)
+    }
+    pub(crate) fn edit_report(
+        &self,
+        repo: &str,
+        id: u64,
+        body: &str,
+    ) -> Result<serde_json::Value, String> {
+        if !valid_repo(repo) || id == 0 {
+            return Err("Invalid report target".into());
+        }
+        let endpoint = format!("repos/{repo}/issues/comments/{id}");
+        let (code, raw) = self.exchange(
+            "PATCH",
+            &endpoint,
+            Some(serde_json::json!({"body":body}).to_string().into_bytes()),
+        )?;
+        if code != 200 {
+            return Err("Report edit unconfirmed".into());
+        }
+        serde_json::from_slice(&raw).map_err(|_| "Report edit unconfirmed".into())
     }
     fn exchange(
         &self,
         method: &str,
         endpoint: &str,
         body: Option<Vec<u8>>,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<(u16, Vec<u8>), String> {
         if now() < self.resume.load(Ordering::Relaxed) {
             return Err("GitHub rate limit cooldown".into());
         }
@@ -132,7 +160,7 @@ impl Client {
         if body.is_some() {
             cmd.args(["--input", "-"]);
         }
-        if method == "POST" {
+        if matches!(method, "POST" | "PATCH") {
             cmd.args(["-H", "X-GitHub-Api-Version: 2026-03-10"]);
         }
         let (ok, buf) = process_output(&mut cmd, 18, u64::MAX, body)?;
@@ -175,18 +203,18 @@ impl Client {
             };
             return Err(msg.into());
         }
-        if method == "DELETE" && headers.split_whitespace().nth(1) != Some("204") {
+        let status = headers
+            .split_whitespace()
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or_default();
+        if method == "DELETE" && status != 204 {
             return Err("Deletion was not confirmed by GitHub".into());
         }
-        if method == "POST"
-            && !matches!(
-                headers.split_whitespace().nth(1),
-                Some("200" | "201" | "202" | "204")
-            )
-        {
-            return Err("No confirmation from GitHub. Check Actions before retrying.".into());
+        if method == "POST" && !matches!(status, 200 | 201 | 202 | 204) {
+            return Err("No confirmation from GitHub. Check GitHub before retrying.".into());
         }
-        Ok(buf[pos..].to_vec())
+        Ok((status, buf[pos..].to_vec()))
     }
 }
 #[derive(Deserialize)]

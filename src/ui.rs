@@ -296,6 +296,14 @@ impl Ui {
         if let Some(f) = self.rows().get(self.sel).and_then(|row| row.case) {
             let result = match k {
                 'x' => host::copy(&f.handoff, "Agent handoff"),
+                'l' if f.ai.is_some() => {
+                    host::open(&format!("http://127.0.0.1:47871/#explain/{}", f.info["id"]))
+                }
+                'l' => "No local model configured or evidence still pending".into(),
+                'm' if f.info["pr"].as_u64().is_some() && f.info["id"].as_u64().is_some() => {
+                    host::open(&format!("http://127.0.0.1:47871/#handoff/{}", f.info["id"]))
+                }
+                'm' => "Select a failure with a pull request".into(),
                 'g' => host::open(f.field("url")),
                 'p' => {
                     if f.field("pr_url").is_empty() {
@@ -311,8 +319,8 @@ impl Ui {
             self.info(result);
             return;
         }
-        if k == 'x' {
-            self.info("Select a failure in 6 Diagnose to copy its handoff");
+        if matches!(k, 'x' | 'm') {
+            self.info("Select a failure in 6 Diagnose for an agent handoff");
             return;
         }
         let res = match self.rows().get(self.sel).and_then(|row| {
@@ -438,7 +446,7 @@ impl Ui {
         } else {
             0
         };
-        let list_h = h - 13 - log_h;
+        let list_h = h - 13 - log_h - self.ai_height(h);
         self.pitch = if self.tab < 5 && self.tab != 3 && self.tab != 2 && list_h >= 16 {
             2
         } else {
@@ -680,14 +688,18 @@ impl Ui {
             format!("{} rows", n)
         };
         if self.web_active {
-            let badge = format!("N Needs You {}", b.attention_count);
+            let badge = if b.paused_agents > 0 {
+                format!("N Inbox {} / {} paused", b.attention_count, b.paused_agents)
+            } else {
+                format!("N Inbox {}", b.attention_count)
+            };
             if w > x + badge.len() + 2 {
                 s.bold(
                     x + 1,
                     2,
                     badge.len(),
                     &badge,
-                    if b.attention_count > 0 { AMBER } else { SUB },
+                    if b.paused_agents > 0 { AMBER } else { SUB },
                 );
                 x += badge.len() + 1;
             }
@@ -837,7 +849,7 @@ impl Ui {
             if self.tab==7{
                 "Ctrl+K commands  ↑↓ select  Enter artifacts  W web  Q quit"
             }else if self.tab==5{
-                "Ctrl+K commands  I details  X copy for agent  G job  P PR"
+                "I details  L local AI / 27B  X copy for agent  M PR handoff  G job  P PR"
             }else if w >= 121 {
                 "Ctrl+K commands  ↑↓ select  I details  G job  P PR  C SHA  Y URL  B repos  + add repo  F fails  U catch up  W web  R refresh  ? help"
             }else if w >= 108 {
@@ -875,7 +887,8 @@ impl Ui {
             if self.tab == 1 || j.runner().is_empty() {
                 j.pool()
             } else {
-                j.runner()
+                &Runner::for_job(&self.board.runners, &j.repo, j.runner(), j.data.runner_id)
+                    .map_or_else(|| j.runner().to_owned(), Runner::display_name)
             }
         } else {
             "-"
@@ -1075,7 +1088,7 @@ impl Ui {
                     1,
                     y,
                     w,
-                    &format!("{}    {}    {}", a.name, a.os, a.status),
+                    &format!("{}    {}    {}", a.display_name(), a.os, a.status),
                     if a.online() { GREEN } else { RED },
                 );
                 s.at(
@@ -1247,7 +1260,7 @@ impl Ui {
             if i == self.sel {
                 s.bg(y, 1, PICK)
             }
-            s.at(1, y, 20, &r.name, TEXT);
+            s.at(1, y, 20, &fit(&r.display_name(), 20, true), TEXT);
             s.at(23, y, 10, &r.os, SUB);
             s.at(
                 35,
@@ -1464,13 +1477,29 @@ impl Ui {
             GREEN,
         );
     }
+    fn ai_height(&self, h: usize) -> usize {
+        if self.tab == 5
+            && h >= 20
+            && self
+                .board
+                .diagnostics
+                .failures
+                .iter()
+                .any(|f| f.ai.is_some())
+        {
+            2
+        } else {
+            0
+        }
+    }
     fn diagnostic_view(&self, s: &mut Screen) {
         let w = s.w;
-        let y = s.h - 7;
+        let extra = self.ai_height(s.h);
+        let y = s.h - 7 - extra;
         let report = &self.board.diagnostics;
         let rows = self.rows();
         s.bg(5, 1, PANE);
-        s.bg(y, 5, PANE);
+        s.bg(y, 5 + extra, PANE);
         if self.tab == 6 {
             s.bold(
                 1,
@@ -1582,7 +1611,7 @@ impl Ui {
                     f.field("repo"),
                     f.reference(),
                     f.field("branch"),
-                    f.field("runner")
+                    f.runner_display()
                 ),
                 BLUE,
             );
@@ -1601,6 +1630,26 @@ impl Ui {
                 TEXT,
             );
             s.at(1, y + 4, w - 2, &format!("Next    {}", d.next), GREEN);
+            if let Some(ai) = f.ai.as_ref().filter(|_| extra > 0) {
+                let model = if ai.deep.is_some() { "27B" } else { "9B" };
+                if let Some(answer) = ai.deep.as_ref().or(ai.quick.as_ref()) {
+                    s.at(
+                        1,
+                        y + 5,
+                        w - 2,
+                        &format!("Local {model} · {}", answer.why),
+                        BLUE,
+                    );
+                    s.at(1, y + 6, w - 2, &format!("Check · {}", answer.check), TEXT);
+                } else {
+                    let message = match ai.state.as_str() {
+                        "quick" => "9B is explaining this failure…",
+                        "deep" => "27B is reviewing this failure…",
+                        _ => &ai.message,
+                    };
+                    s.at(1, y + 5, w - 2, &format!("Local AI · {message}"), SUB);
+                }
+            }
         } else {
             s.at(
                 1,
@@ -1622,8 +1671,8 @@ impl Ui {
             "STQueue  /  S. Taylor Queue     ? or Esc to close",
             "1  Runners    2  Waiting    3  History    4  Health",
             "5  GitHub / other active jobs     F  Failures only",
-            "6  Diagnose   X  Copy for agent   7  Doctor   8  Artifacts",
-            "Ctrl+K / F2 Commands   F3 Worktrees   N Needs You   A Agents   B Repos   + Add repo",
+            "6  Diagnose   X  Copy for agent   M  PR handoff   7  Doctor   8  Artifacts",
+            "Ctrl+K / F2 Commands   F3 Worktrees   N Inbox   A Agents   B Repos   + Add repo",
             "Up / Down  Select    I or double-click  Run details",
             "G or Enter  GitHub job    P  Pull request    Y  Copy link",
             "C  Copy commit SHA   W  Open local web dashboard    U  Catch up",
@@ -1654,7 +1703,7 @@ struct Columns {
 }
 impl Columns {
     fn new(w: usize, tab: usize) -> Self {
-        let pr = if w >= 112 {
+        let pr = if w >= 90 {
             24
         } else if w >= 83 {
             18

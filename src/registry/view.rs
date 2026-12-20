@@ -13,7 +13,7 @@ struct Snapshot {
     brief: Arc<Value>,
 }
 #[derive(Clone, Default)]
-pub(crate) struct Registry(Arc<Mutex<Snapshot>>);
+pub(crate) struct Registry(Arc<Mutex<Snapshot>>, pub(crate) claims::Hub);
 fn status(seen: i64, state: &str, t: i64) -> &'static str {
     if seen == 0 {
         "pending"
@@ -28,7 +28,8 @@ fn status(seen: i64, state: &str, t: i64) -> &'static str {
     }
 }
 pub(super) fn rows(db: &Connection, repos: &[String], t: i64) -> rusqlite::Result<Vec<Value>> {
-    let mut q=db.prepare("SELECT id,repo,node,provider,location,updated,seen,report,audit,revision,h.data,h.version
+    let mut q=db.prepare("SELECT id,repo,node,provider,location,updated,seen,report,audit,revision,h.data,h.version,
+        EXISTS(SELECT 1 FROM ci_access a WHERE a.agent=reporters.id)
         FROM reporters LEFT JOIN permission_history h ON h.identity='reporter:'||lower(id) ORDER BY id LIMIT 4096")?;
     let mut data = q.query([])?;
     let mut out = Vec::new();
@@ -42,7 +43,7 @@ pub(super) fn rows(db: &Connection, repos: &[String], t: i64) -> rusqlite::Resul
         let id: String = r.get(0)?;
         let mut v = json!({"id":id,"key":format!("profile-{id}"),"repo":repo,"node":r.get::<_,String>(2)?,
             "provider":r.get::<_,String>(3)?,"location":r.get::<_,String>(4)?,"updated":updated,"seen":seen,
-            "revision":r.get::<_,i64>(9)?,"source":"reported","state":"pending","health":"pending",
+            "revision":r.get::<_,i64>(9)?,"source":"reported","ci_access":r.get::<_,bool>(12)?,"state":"pending","health":"pending",
             "access":access::Access::default().view("Awaiting report",0)});
         if let Some(a) = r
             .get::<_, Option<String>>(7)?
@@ -221,14 +222,15 @@ impl Registry {
                     listener = None
                 } else if listener.is_none() {
                     listener = dir.as_ref().and_then(|d| {
-                        TcpListener::bind(wire::ADDR)
-                            .ok()
-                            .and_then(|s| wire::Receiver::start(s, d, scope.clone()).ok())
+                        TcpListener::bind(wire::ADDR).ok().and_then(|s| {
+                            wire::Receiver::start(s, d, scope.clone(), sink.1.clone()).ok()
+                        })
                     });
                     if listener.is_none() {
                         warning = "Check-in receiver unavailable. Verify the local port on this PC."
                     }
                 }
+                sink.1.refresh(db.as_ref(), t);
                 agents.extend(feed.with_audit().iter().map(observed));
                 *sink.0.lock().unwrap() = snapshot(agents, &repos, t, listener.is_some(), warning);
                 let until = Instant::now() + Duration::from_secs(3);

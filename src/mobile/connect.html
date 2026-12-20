@@ -12,8 +12,12 @@
 <h1>Open on your iPhone</h1>
 <p>Join the same trusted Wi-Fi as this computer. Scan the code with Camera and open the link in Safari.</p>
 <div id="pair-code"><img class="qr" alt="Private pairing code for STQueue" src="/pair.svg"></div>
-<p class="muted" id="pair-status" role="status">Read-only QR · Keep private. Viewer access expires 12 hours after launch.</p>
-<details class="pair-controls"><summary>Pair for approvals</summary>
+<p class="muted" id="pair-status" role="status">Read-only QR · Includes AI Inspector history. Keep private. Viewer access expires 12 hours after launch.</p>
+<details class="pair-controls"><summary>Pair for Pi investigations</summary>
+<p>Approve selected CI summary reads for one job at a time. No file decisions. Access lasts up to one hour in the scanned tab. Use only on trusted private Wi-Fi.</p>
+<button type="button" id="pair-pi">Show Pi approval QR</button>
+<button type="button" id="revoke-pi">Revoke Pi access</button></details>
+<details class="pair-controls"><summary>Pair for file approvals</summary>
 <p>Only on trusted private Wi-Fi. This link lets the holder approve or deny one file action at a time for up to one hour. Requests expire after 90 seconds. The page loads over HTTP.</p>
 <button type="button" id="pair-review">Show approval QR</button>
 <button type="button" id="revoke-review">Revoke approval access</button></details>

@@ -56,7 +56,7 @@ pub fn checks(host: &Host, board: &Board, t: i64) -> Vec<Check> {
         .runners
         .iter()
         .filter(|r| !r.online())
-        .map(|r| r.name.as_str())
+        .map(|r| r.display_name())
         .collect();
     if board.runners.is_empty() {
         add(

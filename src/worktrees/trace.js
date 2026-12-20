@@ -162,6 +162,12 @@ function detail(){
     '<div class="diagram">'+card(e.left,l,0,e.kind)+'<div class="bridge">'+circuit()+'<button class="junction" data-phase="1" aria-label="Inspect connection"><b>'+(f.level==='overlap'?'⇄':'!')+'</b></button><span>'+esc(label)+'</span></div>'+card(e.right,r,1,e.kind)+'</div>'+
     '<div class="steps">'+['01  First change','02  Connection','03  Second change'].map((title,i)=>'<button data-phase="'+i+'">'+title+'</button>').join('')+'</div>'+
     '<div class="explain"><p class="tag" id="question"></p><p id="impact"></p><p class="tag">Suggested check</p><p>'+esc(f.next)+'</p>'+extra+'</div>';
+  if(!isDemo){
+    [l,r].forEach((ref,i)=>{
+      const draft=prDraft({...ref,repo:current.repo,peer:(i?l:r).pr});
+      if(draft)$('focus').querySelector(".p"+i+" .links").append(PrHandoff.button(draft));
+    });
+  }
   setPhase(phase,false);
 }
 let timer;

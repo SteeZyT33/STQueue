@@ -129,6 +129,40 @@ window.Lens=(()=>{
        checks(data.runs.filter(r=>r.repo===a.repo&&r.pr===a.pr)))
    }),"lx-open")
  }
+ function locate(repo,j){
+   return btn("Locate bug →",()=>page("Bug locator","/locate/"+j.id,d=>{
+     if(d.repo!==repo||d.job_id!==j.id||j.run_id&&j.run_id!==d.run_id||j.attempt&&j.attempt!==d.attempt||!sha(d.revision))throw Error();
+     const source=s=>link(repo,"blob/"+d.revision+"/"+s.path.split("/").map(encodeURIComponent).join("/")+"#L"+s.line,s.path+":"+s.line);
+     const top=d.candidates[0];
+     const header=div("lx-banner",div("lx-line",label([d.pr?"PR #"+d.pr:"CI",d.failed_tests.length+" failed in this file"].join("  ·  ")),
+       link(repo,"actions/runs/"+d.run_id+"/job/"+d.job_id,"Job "+d.job_id)),el("strong","",d.summary));
+     if(d.socket_bytes_estimate)header.append(txt("Estimated "+d.socket_bytes_estimate+" bytes for the longest observed socket path","lx-gold"));
+     header.append(note(d.next),links(d.base?"Tested merge":"Recorded head",commitLink(repo,d.revision),
+       d.base&&"Base",d.base&&commitLink(repo,d.base),d.previous_green&&compare(repo,d.previous_green,d.revision,"From last observed pass")));
+     if(d.shared)header.append(note("All traced line changes predate this PR or were already present in its base."));
+     if(d.partial)header.append(note("Some line history is unavailable. This ranking is partial."));
+     body.append(header);
+     const ranks=div("lx-card",label("Likely commits"),note("Ranked by evidence at each line. A last edit alone cannot establish the cause."));
+     if(!top)ranks.append(note("No verified commit history for these locations."));
+     d.candidates.slice(0,4).forEach((c,i)=>{
+       const s=c.site;
+       const context=[c.in_base===true?"In base":c.in_base===false?"Outside base":"",
+         c.in_green===true?"In last pass":c.in_green===false?"After last pass":""].filter(Boolean).join(" · ");
+       ranks.append(div("lx-rank",txt(String(i+1).padStart(2,"0"),"lx-mono "+(i?"lx-note":"lx-green")),
+          div("",links(commitLink(repo,c.sha),mono(s.symbol),context&&note(context)),note(s.role),source(s))));
+     });
+     const trace=div("lx-card",label("Function trace"),note("Traceback frames are observed. Fixtures and possible calls come from source."));
+     for(const s of d.trace){
+       const row=div("lx-site",div("lx-line",mono(s.symbol),txt(s.role,"lx-note")),links(source(s),s.commit&&commitLink(repo,s.commit)));
+       if(top&&s.commit===top.sha)row.classList.add("lx-primary-site");
+       trace.append(row);
+     }
+     const other=el("details","lx-files",el("summary","",d.failed_tests.length+" failed tests in this file"));
+     for(const n of d.failed_tests)other.append(div("lx-mono",n));
+     ranks.append(other);
+     body.append(div("lx-locator",ranks,trace));
+   }),"lx-open lx-locate")
+ }
  function timeline({run:r,commit:c,agents,failures,head}){
     const repo=r.repo,ref=r.pr?"#"+r.pr:r.branch||"No PR";
     const runURL="actions/runs/"+r.id+"/attempts/"+r.attempt;
@@ -160,7 +194,7 @@ window.Lens=(()=>{
       add(c.at,c.source,"Commit "+short(r.sha),"File changes against the first parent", "green",files);
     }
     if(r.start)add(r.start,"Run duration","Workflow started · "+ref,"Approximate start from recorded duration · "+r.branch,"blue");
-    const jobs=failures.map(f=>div("lx-job",link(repo,"actions/runs/"+r.id+"/job/"+f.id,f.job),note([f.step,f.runner].filter(Boolean).join(" · "))));
+    const jobs=failures.map(f=>div("lx-job",link(repo,"actions/runs/"+r.id+"/job/"+f.id,f.job),note([f.step,f.runner_display||f.runner].filter(Boolean).join(" · ")),f.locatable&&locate(repo,{...f,run_id:r.id,attempt:r.attempt})));
     add(r.end,"GitHub Actions",r.workflow+" · "+r.result,ref+" · attempt "+r.attempt+(r.previous?" · previously failed on attempt "+r.previous:""),tone(r.result),div("",...jobs));
     const line=div("lx-timeline"),missing=[];
     if(!agents.length)missing.push("No matching agent activity");else if(!edits)missing.push("No recorded file edit");
@@ -424,5 +458,5 @@ window.Lens=(()=>{
     };
     addEventListener("hashchange",deeplink);deeplink()
  }
- return {open,releases,tools,button,agent,reset,mobile:load=>{reader=load}}
+ return {open,releases,tools,button,locate,agent,reset,mobile:load=>{reader=load}}
 })();

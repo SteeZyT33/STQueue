@@ -325,8 +325,9 @@ impl Inspector {
         let mut lines = Vec::new();
         for j in &jobs {
             let st = val(j, "status");
-            let runner = j["runner"]
+            let runner = j["runner_display"]
                 .as_str()
+                .or_else(|| j["runner"].as_str())
                 .filter(|s| !s.is_empty())
                 .unwrap_or(val(j, "pool"));
             let label = format!(
@@ -334,16 +335,16 @@ impl Inspector {
                 if j["id"] == p.job { "›" } else { " " },
                 val(j, "job")
             );
-            let width = w.saturating_sub(51);
+            let width = w.saturating_sub(56);
             let name = fit(&label, width, false);
             let pad = " ".repeat(width - name.width());
             lines.push((
                 true,
                 color(st),
                 format!(
-                    "{:<13} {name}{pad}  {:<15} {:>8} {:>8}",
+                    "{:<13} {name}{pad}  {:<20} {:>8} {:>8}",
                     fit(st, 13, false),
-                    fit(runner, 15, false),
+                    fit(runner, 20, true),
                     timing(&j["wait_s"]),
                     timing(&j["duration_s"])
                 ),
@@ -364,6 +365,16 @@ impl Inspector {
                         }
                     ),
                 ));
+            }
+            for (name, key) in [("9B", "quick"), ("27B", "deep")] {
+                if let Some(why) = j["ai"][key]["why"].as_str() {
+                    lines.push((false, BLUE, format!("  Local {name} · {why}")));
+                    lines.push((
+                        false,
+                        TEXT,
+                        format!("  Check · {}", val(&j["ai"][key], "check")),
+                    ));
+                }
             }
             let diag = &j["diagnosis"];
             for field in ["title", "evidence", "next"] {

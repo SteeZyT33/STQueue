@@ -9,6 +9,9 @@ pub struct Finding {
     pub next: String,
     pub source: String,
     pub signature: String,
+    // Fixed vocabulary only. Never save assertion values or arbitrary log text.
+    #[serde(default)]
+    pub signals: Vec<String>,
 }
 fn finding(
     category: &str,
@@ -26,6 +29,7 @@ fn finding(
         next: next.into(),
         source: source.into(),
         signature: title.into(),
+        signals: vec![],
     }
 }
 fn strip_ansi(line: &str) -> String {
@@ -68,6 +72,7 @@ fn test_name(node: &str) -> Option<String> {
 }
 pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
     let mut names = Vec::new();
+    let mut signals = Vec::new();
     let (
         mut cases,
         mut quota,
@@ -131,6 +136,42 @@ pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
             || line.starts_with("cannot ")
             || line.starts_with("the ");
         if error {
+            for (pattern, fact) in [
+                ("fixture source mismatch", "fixture source mismatch"),
+                ("af_unix path too long", "Unix socket path too long"),
+                (
+                    "dependentobjectsstillexisterror",
+                    "dependent database objects prevent schema change",
+                ),
+                ("asyncpg.", "PostgreSQL client exception"),
+                ("pg_wal/", "PostgreSQL write-ahead log"),
+                ("assert 422 == 403", "HTTP 422 received instead of 403"),
+                ("assertionerror:", "assertion failed"),
+                ("timed out", "operation timed out"),
+                ("permission denied", "permission denied"),
+                ("modulenotfounderror", "Python module missing"),
+                ("connection refused", "connection refused"),
+                (
+                    "did not become ready within",
+                    "process readiness deadline exceeded",
+                ),
+                ("assert false", "boolean assertion evaluated to false"),
+                ("0 != 1", "expected and actual counts differ"),
+                ("field required", "required field missing"),
+                ("integrityerror:", "database integrity constraint"),
+                ("filenotfounderror:", "missing file"),
+                ("permissionerror:", "access to a resource was denied"),
+                ("error: address already in use", "port already in use"),
+                (
+                    "certificate verify failed",
+                    "certificate verification failed",
+                ),
+                ("out of memory", "out of memory"),
+            ] {
+                if line.contains(pattern) && !signals.iter().any(|s| s == fact) {
+                    signals.push(fact.to_string());
+                }
+            }
             quota |= line.contains("artifact storage quota has been hit")
                 || line.contains("artifact storage quota exceeded");
             budget |= line.contains("actions budget is preventing")
@@ -153,7 +194,9 @@ pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
         }
     }
     let make = |category, title, confidence, evidence: &str, next| {
-        finding(category, title, confidence, evidence, next, source)
+        let mut item = finding(category, title, confidence, evidence, next, source);
+        item.signals = signals.clone();
+        item
     };
     if quota {
         return make("GitHub","Artifact storage quota","High","GitHub refused artifact creation because its storage quota was reached.","Check Actions storage usage and artifact retention. Confirm space is available before retrying the upload.");
@@ -296,6 +339,15 @@ mod tests {
                 cat
             );
         }
+    }
+    #[test]
+    fn signal_facts_never_preserve_payloads() {
+        let f=scan("E   OSError: AF_UNIX path too long private_socket\nE    AssertionError: private_text\nFAILED test_x.py::test_item[private_param]");
+        assert_eq!(
+            f.signals,
+            vec!["Unix socket path too long", "assertion failed"]
+        );
+        assert!(!serde_json::to_string(&f).unwrap().contains("private"));
     }
     #[test]
     fn retains_only_test_identifiers() {

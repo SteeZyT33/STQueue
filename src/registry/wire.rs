@@ -42,7 +42,13 @@ fn parse(header: &str, addr: &str) -> Option<(String, usize)> {
     let auth = values.get("authorization")?.strip_prefix("Bearer ")?;
     (auth.len() == 43).then(|| (auth.to_owned(), n))
 }
-fn receive(s: &mut TcpStream, addr: &str, db: &Connection, repos: &[String]) -> Reply {
+fn receive(
+    s: &mut TcpStream,
+    addr: &str,
+    db: &Connection,
+    repos: &[String],
+    cases: &claims::Hub,
+) -> Reply {
     if !s.peer_addr().is_ok_and(|p| p.ip().is_loopback()) {
         return Err(403);
     }
@@ -78,16 +84,25 @@ fn receive(s: &mut TcpStream, addr: &str, db: &Connection, repos: &[String]) -> 
         }
         end += n;
     }
+    if let Ok(request) = serde_json::from_slice::<claims::Request>(&buf[offset..total]) {
+        return cases.request(db, repos, &token, request, now());
+    }
     if let Ok(request) = serde_json::from_slice::<gate::Check>(&buf[offset..total]) {
         return gate::check(db, repos, &token, request, now());
     }
     let msg = serde_json::from_slice(&buf[offset..total]).map_err(|_| 400u16)?;
     apply(db, repos, &token, msg, now())
 }
-fn serve(mut s: TcpStream, addr: &str, db: &Connection, repos: &[String]) -> io::Result<()> {
+fn serve(
+    mut s: TcpStream,
+    addr: &str,
+    db: &Connection,
+    repos: &[String],
+    cases: &claims::Hub,
+) -> io::Result<()> {
     s.set_read_timeout(Some(Duration::from_secs(2)))?;
     s.set_write_timeout(Some(Duration::from_secs(2)))?;
-    let (status, data) = match receive(&mut s, addr, db, repos) {
+    let (status, data) = match receive(&mut s, addr, db, repos, cases) {
         Ok(v) => ("200 OK", v),
         Err(403) => ("403 Forbidden", json!({"error":"Profile unavailable"})),
         Err(409) => (
@@ -100,7 +115,7 @@ fn serve(mut s: TcpStream, addr: &str, db: &Connection, repos: &[String]) -> io:
     let body = data.to_string();
     write!(s,"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",body.len())
 }
-// A dedicated port limits a forwarded reporter to its own check-ins. Neither
+// A dedicated port scopes check-ins and optional CI coordination to the enrollment. Neither
 // the phone server nor the dashboard listener is forwarded to remote clients.
 pub(super) struct Receiver {
     listener: TcpListener,
@@ -111,6 +126,7 @@ impl Receiver {
         listener: TcpListener,
         dir: &Path,
         repos: crate::repositories::Scope,
+        cases: claims::Hub,
     ) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
         let (tx, rx) = mpsc::sync_channel::<TcpStream>(64);
@@ -120,10 +136,11 @@ impl Receiver {
             let addr = listener.local_addr()?.to_string();
             let q = workers.clone();
             let scope = repos.to_owned();
+            let cases = cases.clone();
             thread::spawn(move || loop {
                 let next = q.lock().unwrap().recv();
                 let Ok(s) = next else { break };
-                let _ = serve(s, &addr, &db, &scope.get());
+                let _ = serve(s, &addr, &db, &scope.get(), &cases);
             });
         }
         Ok(Self { listener, tx })
@@ -173,7 +190,7 @@ mod tests {
         });
         let (s, _) = listener.accept().unwrap();
         let scope = ["team/app".into()];
-        serve(s, &addr.to_string(), &db, &scope).unwrap();
+        serve(s, &addr.to_string(), &db, &scope, &claims::Hub::default()).unwrap();
         let response = remote.join().unwrap();
         assert!(response.starts_with("HTTP/1.1 200 OK"));
         assert!(!response.contains("Test build"));

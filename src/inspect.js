@@ -62,7 +62,7 @@ const runInspector=(()=>{
       job.open=j===chosen;
       job.classList.toggle("rd-failed",isFailure(j.status));
       const line=node("div",null,"rd-job");
-      line.append(signal(j.status),node("b",j.job),node("span",j.runner||j.pool||"Unassigned","muted"),
+      line.append(signal(j.status),node("b",j.job),node("span",j.runner_display||j.runner||j.pool||"Unassigned","muted"),
         node("span",elapsed(j.duration_s)));
       head.append(line);
       const info=node("div",null,"rd-info");
@@ -76,6 +76,7 @@ const runInspector=(()=>{
       if(j.diagnosis){
         const d=j.diagnosis, note=node("div",null,"rd-note");
         note.append(node("b",d.title),node("p",d.evidence),node("p",d.next));job.append(note);
+        if(j.ai)window.LocalAI?.attach(job,{...j,repo:rec.repo,run_id:rec.run,attempt:rec.attempt},true);
       }
       if(!j.steps?.length)job.append(node("p",j.step||"No steps recorded","muted"));
       for(const [i,step] of (j.steps||[]).entries()){
@@ -127,10 +128,19 @@ const runInspector=(()=>{
     const b=box.getBoundingClientRect();
     if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)box.close();
   });
-  function bind(row,item,files){
+  function record(item,files){
     const rec={...item,run:item.run_id??item.run??item.id,jobId:item.run_id?item.id:null,
       attempt:item.attempt??(item.source==="archive"?1:0),files};
     if(!good(rec.run)||!/^[-\w.]+\/[-\w.]+$/.test(rec.repo)||rec.repo.split("/").some(v=>v==="."||v===".."))return;
+    return rec;
+  }
+  function show(item){
+    const rec=record(item);
+    if(rec)open(rec,document.activeElement);
+  }
+  function bind(row,item,files){
+    const rec=record(item,files);
+    if(!rec)return;
     row.dataset.run=rec.run;
     row.tabIndex=0;row.setAttribute("aria-haspopup","dialog");row.setAttribute("aria-keyshortcuts","Enter");
     row.title=(row.title?row.title+"\n":"")+"Double-click or press Enter for run details";
@@ -152,5 +162,5 @@ const runInspector=(()=>{
       if((!control||control===row)&&(!previous||previous.row===row)){previous=null;open(rec,row)}
     });
   }
-  return {bind,isFailure};
+  return {bind,isFailure,show};
 })();

@@ -89,3 +89,76 @@ class GuardTests(TestCase):
                 fn(self.root, change)
         with self.assertRaises(KeyError):
             fn(self.root, dict(self.event, tool_name="Bash"))
+
+
+class InvestigationTests(TestCase):
+    def setUp(self):
+        self.ci = runpy.run_path("skills/stqueue-ci/scripts/stq_ci.py")
+        self.profile = dict(schema=1, agent="test", repo="team/app", token="x"*43)
+        self.event = dict(hook_event_name="PreToolUse", tool_name="Bash", session_id="private-session",
+                          cwd=str(Path.cwd()), tool_input={"command": "gh run view 13 --log-failed"})
+
+    def test_hook_exact_reads_only(self):
+        target = self.ci["target"]
+        root = str(Path.cwd())
+        event = self.event
+        self.assertEqual(target(event, "team/app", root), (13, 0, 0))
+        self.assertIsNone(target(event, "team/app", None))
+        self.assertIsNone(target(dict(event, tool_name="Read"), "team/app", root))
+        for cmd in ["gh run view 13", "gh run view 13 --log-failed -R team/other",
+                    "gh run view 13 --log && echo bad", "gh run view 13 --log | tail",
+                    "gh run view 13 --log\nwhoami", "gh run list --status failure",
+                    "echo gh run view 13 --log", "gh run view 13 --log -a 0", "gh run view 13 --log -a 1 -a 2"]:
+            event["tool_input"]["command"] = cmd
+            self.assertIsNone(target(event, "team/app", root), cmd)
+        event["tool_input"]["command"] = "gh run view --repo=Team/App --log-failed '13' -a 2"
+        self.assertEqual(target(dict(event, tool_name="PowerShell"), "team/app", None), (13, 2, 0))
+        event["tool_input"]["command"] = "gh run view -R team/app --job 92 --log"
+        self.assertEqual(target(event, "team/app", None), (None, 0, 92))
+
+    def test_job_resolution_pins_attempt(self):
+        claim = self.ci["claim_read"]
+        choices = dict(state="list", cases=[dict(job_ids=[92], run_id=13, attempt=2)])
+        with mock.patch.dict(claim.__globals__, send=mock.Mock(side_effect=[choices, dict(state="mine")])):
+            self.assertEqual(claim(self.profile, self.event, (None, 0, 92))["state"], "mine")
+            claim.__globals__["send"].assert_called_with(self.profile, "claim", 13, 2, "private-session")
+        with mock.patch.dict(claim.__globals__, send=mock.Mock(return_value=choices)):
+            self.assertEqual(claim(self.profile, self.event, (13, 1, 92))["state"], "not_current")
+            self.assertEqual(claim.__globals__["send"].call_count, 1)
+
+    def test_no_command_or_session_in_report(self):
+        with mock.patch.object(http.client, "HTTPConnection") as connection:
+            client = connection.return_value
+            response = client.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"schema":1,"state":"mine","run_id":13,"attempt":2}'
+            result = self.ci["claim_read"](self.profile, self.event, (13, 2, 0))
+            connection.assert_called_once_with("127.0.0.1", 47874, timeout=5)
+            method, path, body, headers = client.request.call_args.args
+            self.assertEqual((method, path), ("POST", "/v1/report"))
+            self.assertNotIn(self.profile["token"], body)
+            self.assertNotIn("private-session", body)
+            self.assertNotIn("gh run", body)
+            self.assertRegex(json.loads(body)["session"], "^[a-f0-9]{64}$")
+            self.assertEqual(headers["Authorization"], "Bearer " + self.profile["token"])
+            self.assertEqual(result["state"], "mine")
+            response.status = 403
+            self.assertEqual(self.ci["send"](self.profile, "list")["state"], "access_denied")
+
+    def test_only_known_duplicate_denied_never_allow(self):
+        reply = self.ci["hook_reply"]
+        for state in ("mine", "unavailable", "not_current", "expired", "stale"):
+            self.assertNotIn("permissionDecision", reply(dict(state=state))["hookSpecificOutput"])
+        conflict = dict(state="owned", owner=dict(agent="other"), run_id=13, attempt=2)
+        out = reply(conflict)["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("other", out["permissionDecisionReason"])
+
+    def test_profile_scope_and_missing_session(self):
+        with tempfile.TemporaryDirectory() as td:
+            profile = Path(td) / "test.json"
+            profile.write_text(json.dumps(self.profile))
+            with self.assertRaises(ValueError):
+                self.ci["profile"](mock.Mock(profile=str(profile), repo="team/other"))
+            self.assertEqual(self.ci["profile"](mock.Mock(profile=str(profile), repo="Team/App")), self.profile)
+            self.assertEqual(self.ci["send"](self.profile, "claim", 13)["state"], "session_required")

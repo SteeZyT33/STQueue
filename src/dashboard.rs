@@ -16,6 +16,9 @@ struct State {
     registry: crate::registry::Registry,
     attention: Arc<Vec<u8>>,
     agents: crate::worktrees::live::Feed,
+    handoffs: crate::handoff::Reviews,
+    reports: crate::reports::Service,
+    ai: crate::local_ai::Service,
     traces: crate::worktrees::trace::Collector,
     api: crate::github::Client,
     lookup: Arc<Mutex<()>>,
@@ -47,6 +50,8 @@ impl Dashboard {
         let repos = &scope.get();
         let agents = crate::worktrees::live::Feed::start(scope.clone());
         let data = Arc::new(Mutex::new(State {
+            ai: crate::local_ai::Service::start(api.clone()),
+            reports: crate::reports::Service::start(api.clone()),
             repositories: crate::repositories::Manager::new(scope.clone(), source),
             fleet: crate::fleet::Manager::new(scope.clone(), wsl),
             registry: crate::registry::Registry::start(scope.clone(), agents.clone()),
@@ -56,6 +61,7 @@ impl Dashboard {
             artifacts: crate::artifacts::Store::start(scope, wsl.into(), api.clone()),
             ..State::default()
         }));
+        let local_ai = data.lock().unwrap().ai.enabled();
         let cache = data.clone();
         thread::spawn(move || {
             for stream in socket.incoming().flatten() {
@@ -67,7 +73,12 @@ impl Dashboard {
         Ok(Self {
             monitored: repos.len(),
             inbox: Default::default(),
-            diagnostics: crate::diagnostics::Engine::new(metrics.history_path(), repos, api),
+            diagnostics: crate::diagnostics::Engine::new(
+                metrics.history_path(),
+                repos,
+                api,
+                local_ai,
+            ),
             data,
             metrics,
             last_archive: 0,
@@ -78,8 +89,12 @@ impl Dashboard {
         if b.repos.len() > self.monitored {
             let metrics = Metrics::open(&b.repos);
             let api = self.data.lock().unwrap().api.clone();
-            self.diagnostics =
-                crate::diagnostics::Engine::new(metrics.history_path(), &b.repos, api);
+            self.diagnostics = crate::diagnostics::Engine::new(
+                metrics.history_path(),
+                &b.repos,
+                api,
+                self.data.lock().unwrap().ai.enabled(),
+            );
             self.metrics = metrics;
             self.monitored = b.repos.len();
             self.last_board = 0;
@@ -95,12 +110,25 @@ impl Dashboard {
         status["registry"] = registry.compact();
         status["agent_counts"] = status["registry"]["counts"].clone();
         b.agent_count = status["agent_counts"]["total"].as_u64().unwrap_or_default() as usize;
+        b.paused_agents = status["agent_counts"]["paused"]
+            .as_u64()
+            .unwrap_or_default() as usize;
         status["agent_activity"] =
             serde_json::Value::Array(self.data.lock().unwrap().agents.snapshot());
         let changed =
             self.diagnostics
                 .refresh(b, h, self.metrics.archive_runs(), t, &status["capacity"]);
+        let ai = self.data.lock().unwrap().ai.clone();
+        let changed = ai.tick(b, &status, t, changed) || changed;
         self.diagnostics.merge_history(&mut status);
+        for field in ["jobs", "waiting"] {
+            for job in status[field].as_array_mut().into_iter().flatten() {
+                crate::model::Runner::label_job(&b.runners, job);
+            }
+        }
+        for runner in status["runners"].as_array_mut().into_iter().flatten() {
+            crate::model::Runner::label_job(&b.runners, &mut runner["job"]);
+        }
         status["catchup_rev"] = b.diagnostics.catchup.revision.clone().into();
         b.usage = b.diagnostics.usage.clone();
         b.usage.add_storage(&b.artifacts);
@@ -111,9 +139,31 @@ impl Dashboard {
             .jobs
             .iter()
             .filter(|j| !j.finished())
-            .map(|j| crate::metrics::job_info(j, t))
+            .map(|j| {
+                let mut job = crate::metrics::job_info(j, t);
+                crate::model::Runner::label_job(&b.runners, &mut job);
+                job
+            })
             .collect();
-        let inbox = self.inbox.update(&status, t, &ongoing);
+        // The runner table omits hosted jobs. Include a bounded sample for the live board.
+        let mut running = Vec::new();
+        let mut totals = serde_json::json!({});
+        for job in &ongoing {
+            let repo = job["repo"].as_str().unwrap_or_default();
+            let active = job["status"] == "in_progress";
+            let key = if active { "running" } else { "waiting" };
+            let count = totals[repo][key].as_u64().unwrap_or_default();
+            totals[repo][key] = (count + 1).into();
+            if active && running.len() < 40 {
+                running.push(job);
+            }
+        }
+        status["running"] = serde_json::json!(running);
+        status["job_totals"] = totals;
+        let mut inbox = self.inbox.update(&status, t, &ongoing);
+        registry.1.publish(&mut inbox, &status, t);
+        let reports = self.data.lock().unwrap().reports.clone();
+        inbox["reporting"] = reports.snapshot(&status);
         b.attention_count = inbox["items"].as_array().map_or(0, Vec::len);
         let mut desktop = inbox.clone();
         self.data.lock().unwrap().agents.desktop_links(&mut desktop);
@@ -146,6 +196,7 @@ impl Dashboard {
         state.attention = attention;
         state.catchup = b.diagnostics.catchup.bytes.clone();
         state.status = Arc::new(bytes);
+        reports.observe(state.status.clone());
         state.summary = Arc::new(serde_json::to_vec(&status).unwrap_or_default());
         if changed || self.last_board != b.updated || state.board.is_empty() || t % 5 == 0 {
             state.diagnostics = Arc::new(serde_json::to_vec(&b.diagnostics).unwrap_or_default());
@@ -340,8 +391,18 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
     let listing;
     let preflight = headers.and_then(|s| local_post(s, "preflight"));
     let reference = headers.and_then(|s| local_post(s, "agent-reference"));
+    let handoff = headers.and_then(|s| local_post(s, "handoff"));
+    let reports = headers.and_then(|s| local_post(s, "pr-reports"));
+    let phone_ai = headers.and_then(|s| local_post(s, "phone-ai"));
+    let inspector = headers.and_then(|s| local_post(s, "ai-inspector"));
+    let deeper = headers.and_then(|s| local_post(s, "local-ai"));
     if let Some(n) = preflight
         .or(reference)
+        .or(handoff)
+        .or(reports)
+        .or(deeper)
+        .or(inspector)
+        .or(phone_ai)
         .or_else(|| headers.and_then(|s| local_post(s, "worktree-actions")))
     {
         let mut raw = vec![0; n];
@@ -349,6 +410,18 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
         thread::spawn(move || {
             let result = if preflight.is_some() {
                 crate::registry::preflight::check(&raw, &state.traces)
+            } else if phone_ai.is_some() {
+                state.ai.phone(&raw)
+            } else if inspector.is_some() {
+                state.ai.inspect(&raw)
+            } else if deeper.is_some() {
+                state.ai.request(&raw)
+            } else if reports.is_some() {
+                crate::reports::handle(&raw, &state.status, &state.api)
+            } else if handoff.is_some() {
+                state
+                    .handoffs
+                    .handle(&raw, &state.status, &state.api, &state.agents)
             } else if reference.is_some() {
                 crate::registry::drift::review(&raw, &state.registry.full())
             } else {
@@ -455,6 +528,12 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
             "text/html",
             include_bytes!("attention/index.html"),
         ),
+        Some("/focus.js") => (
+            "200 OK",
+            "text/javascript",
+            include_bytes!("attention/focus.js"),
+        ),
+        Some("/focus.css") => ("200 OK", "text/css", include_bytes!("attention/focus.css")),
         Some("/attention.js") => (
             "200 OK",
             "text/javascript",
@@ -539,7 +618,11 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
         }
         Some("/stq.js") => ("200 OK", "text/javascript", include_bytes!("stq.js")),
         Some("/inspect.js") => ("200 OK", "text/javascript", include_bytes!("inspect.js")),
+        Some("/local-ai.js") => ("200 OK", "text/javascript", include_bytes!("local-ai.js")),
+        Some("/local-ai.css") => ("200 OK", "text/css", include_bytes!("local-ai.css")),
         Some("/handoff.js") => ("200 OK", "text/javascript", include_bytes!("handoff.js")),
+        Some("/pr-handoff.js") => ("200 OK", "text/javascript", include_bytes!("pr-handoff.js")),
+        Some("/pr-handoff.css") => ("200 OK", "text/css", include_bytes!("pr-handoff.css")),
         Some("/api/status") if !state.status.is_empty() => {
             ("200 OK", "application/json", &state.status)
         }
@@ -585,6 +668,25 @@ fn response(mut stream: TcpStream, code: &str, mime: &str, body: &[u8]) -> io::R
     stream.write_all(body)
 }
 
+/// Fixed loopback destination. No phone-provided HTTP headers, methods or paths.
+pub(crate) fn phone_ai(packet: &[u8]) -> Option<Vec<u8>> {
+    if packet.len() > 4096 {
+        return None;
+    }
+    let mut s = TcpStream::connect(ADDR).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(4))).ok()?;
+    s.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
+    write!(s,"POST /api/phone-ai HTTP/1.1\r\nHost: {ADDR}\r\nOrigin: http://{ADDR}\r\nX-STQueue: phone-ai\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",packet.len()).ok()?;
+    s.write_all(packet).ok()?;
+    let mut data = String::new();
+    s.take(512 * 1024).read_to_string(&mut data).ok()?;
+    let (header, body) = data.split_once("\r\n\r\n")?;
+    if !(header.starts_with("HTTP/1.1 200 ") || header.starts_with("HTTP/1.1 409 ")) {
+        return None;
+    }
+    let result: serde_json::Value = serde_json::from_str(body).ok()?;
+    result.is_object().then(|| body.as_bytes().to_vec())
+}
 pub(crate) fn get(path: &str) -> Result<String, String> {
     let mut s = TcpStream::connect(ADDR).map_err(|_| "Start STQueue first")?;
     s.set_read_timeout(Some(Duration::from_secs(
@@ -603,7 +705,7 @@ pub(crate) fn get(path: &str) -> Result<String, String> {
     )
     .map_err(|e| e.to_string())?;
     let mut data = String::new();
-    s.take(if path == "/api/agents" {
+    s.take(if matches!(path, "/api/agents" | "/api/status") {
         64_000_000
     } else {
         4_000_000
@@ -642,6 +744,54 @@ mod tests {
     fn changes_require_exact_same_origin_json_requests() {
         let s=format!("POST /api/artifacts HTTP/1.1\r\nHost: {ADDR}\r\nOrigin: http://{ADDR}\r\nContent-Type: application/json\r\nX-STQueue: artifacts\r\nContent-Length: 20\r\n\r\n");
         assert_eq!(artifact_post(&s), Some(20));
+        let inspector = s.replace("artifacts", "ai-inspector");
+        assert_eq!(local_post(&inspector, "ai-inspector"), Some(20));
+        assert_eq!(
+            local_post(&inspector.replace("Origin:", "Other:"), "ai-inspector"),
+            None
+        );
+        assert_eq!(
+            local_post(
+                &inspector.replace("X-STQueue: ai-inspector", "X-STQueue: local-ai"),
+                "ai-inspector"
+            ),
+            None
+        );
+        let deeper = s.replace("artifacts", "local-ai");
+        assert_eq!(local_post(&deeper, "local-ai"), Some(20));
+        assert_eq!(
+            local_post(&deeper.replace("Origin:", "Other:"), "local-ai"),
+            None
+        );
+        assert_eq!(
+            local_post(
+                &deeper.replace("X-STQueue: local-ai", "X-STQueue: handoff"),
+                "local-ai"
+            ),
+            None
+        );
+        let reports = s.replace("artifacts", "pr-reports");
+        assert_eq!(local_post(&reports, "pr-reports"), Some(20));
+        assert_eq!(
+            local_post(
+                &reports.replace("X-STQueue: pr-reports", "X-STQueue: other"),
+                "pr-reports"
+            ),
+            None
+        );
+        let handoff = s.replace("artifacts", "handoff");
+        assert_eq!(local_post(&handoff, "handoff"), Some(20));
+        assert_eq!(
+            local_post(&handoff.replace("Origin:", "Other:"), "handoff"),
+            None
+        );
+        assert_eq!(
+            local_post(
+                &handoff.replace("X-STQueue: handoff", "X-STQueue: artifacts"),
+                "handoff"
+            ),
+            None
+        );
         let tree = s.replace("artifacts", "worktree-actions");
         let repos = s.replace("artifacts", "repositories");
         assert_eq!(local_post(&repos, "repositories"), Some(20));

@@ -103,6 +103,37 @@ impl Runner {
         crate::fleet::identity(&self.repo, self.id, &self.name, &self.os)
             .map_or_else(|| self.name.clone(), |i| i.display)
     }
+    // Old audit rows have no runner ID. Require one unambiguous registration
+    // in this repository and never fall back to a name if a known ID differs.
+    pub(crate) fn for_job<'a>(
+        all: &'a [Self],
+        repo: &str,
+        raw: &str,
+        id: Option<u64>,
+    ) -> Option<&'a Self> {
+        if raw.is_empty() || repo.is_empty() {
+            return None;
+        }
+        let mut matches = all
+            .iter()
+            .filter(|r| r.repo == repo && r.name == raw && id.is_none_or(|id| r.id == id));
+        let runner = matches.next()?;
+        matches.next().is_none().then_some(runner)
+    }
+
+    // Keep runner unchanged for matching, routing, and raw API consumers.
+    pub(crate) fn label_job(all: &[Self], job: &mut serde_json::Value) {
+        let (Some(repo), Some(raw)) = (job["repo"].as_str(), job["runner"].as_str()) else {
+            return;
+        };
+        if let Some(r) = Self::for_job(all, repo, raw, job["runner_id"].as_u64()) {
+            let display = r.display_name();
+            if display != raw {
+                job["runner_display"] = display.into();
+            }
+        }
+    }
+
     pub fn online(&self) -> bool {
         self.status == "online"
     }
@@ -163,6 +194,7 @@ pub struct ApiJob {
     pub status: String,
     pub conclusion: Option<String>,
     pub runner_name: Option<String>,
+    pub runner_id: Option<u64>,
     pub runner_group_name: Option<String>,
     pub labels: Vec<String>,
     pub steps: Vec<Step>,
@@ -211,6 +243,11 @@ impl Job {
             end,
             expected: None,
         }
+    }
+    fn assigned_to(&self, r: &Runner) -> bool {
+        self.repo == r.repo
+            && self.runner() == r.name
+            && self.data.runner_id.is_none_or(|id| id == r.id)
     }
     pub fn runner(&self) -> &str {
         self.data.runner_name.as_deref().unwrap_or("")
@@ -433,6 +470,8 @@ pub struct Board {
     #[serde(default)]
     pub attention_count: usize,
     #[serde(default)]
+    pub paused_agents: usize,
+    #[serde(default)]
     pub usage: crate::usage::Usage,
     #[serde(default)]
     pub artifacts: crate::artifacts::Summary,
@@ -454,13 +493,13 @@ impl Board {
     pub fn assignment(&self, r: &Runner) -> Option<&Job> {
         self.jobs
             .iter()
-            .filter(|j| j.repo == r.repo && j.runner() == r.name && j.running())
+            .filter(|j| j.running() && j.assigned_to(r))
             .max_by_key(|j| j.start)
     }
     pub fn previous(&self, r: &Runner) -> Option<&Job> {
         self.jobs
             .iter()
-            .filter(|j| j.repo == r.repo && j.runner() == r.name && j.finished())
+            .filter(|j| j.finished() && j.assigned_to(r))
             .max_by_key(|j| j.end)
     }
     pub fn local(&self, j: &Job) -> bool {

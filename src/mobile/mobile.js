@@ -2,13 +2,15 @@
 const byId=id=>document.getElementById(id);
 const main=byId("screen"), sheet=byId("detail"), pane=byId("details");
 const local=location.hostname==="127.0.0.1";
+const tailnet=location.protocol==="https:"&&location.hostname.endsWith(".ts.net")&&location.port==="8443";
 const linkPattern=/^[a-f0-9]{32}\.[a-f0-9]{64}$/;
 let pairing="";
-if (!local) {
+if (!local&&!tailnet) {
   const pieces=location.hash.slice(1).split(".");
   const scanned=pieces.slice(0,2).join(".");
   if(linkPattern.test(scanned)){
     if(pieces.length===3&&/^[a-f0-9]{64}$/.test(pieces[2])) Decisions.pair(pieces[2]);
+    if(pieces.length===3&&/^pi-[a-f0-9]{64}$/.test(pieces[2]))PhoneAI.pair(pieces[2].slice(3));
     pairing=scanned;
     try{sessionStorage.setItem("stqPair",scanned)}catch{}
     history.replaceState(null,"",location.pathname);
@@ -18,7 +20,7 @@ if (!local) {
 }
 const unhex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
 async function readEvidence(path){
- if(!/^\/(catchup|investigate\/\d+\/\d+|graph\/\d+|review\/\d+|releases\/\d+)$/.test(path))throw Error();
+ if(!/^\/(catchup|locate\/\d+|investigate\/\d+\/\d+|graph\/\d+|review\/\d+|releases\/\d+)$/.test(path))throw Error();
  const [token,raw]=pairing.split(".");
  const r=await fetch(path,{cache:"no-store",credentials:"omit",headers:local?{}:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(path==="/catchup"?8000:60000)});
  if(!r.ok)throw Error();
@@ -96,7 +98,7 @@ function job(j,child=false){
  const shade=running?j.progress==="late"?"warn":"green":done?tone(j.status):"warn";
  const reason=running?j.eta==="-"?dur(j.duration_s)+" elapsed":j.eta.startsWith("+")?j.eta+" over":j.eta+" left":done?dur(j.duration_s):dur(j.wait_s)+" wait";
  const ref=shown(j);
- const meta=el("span","sub",span(ref,"branch")," · ",board.runners.find(r=>r.repo===j.repo&&r.name===j.runner)?.display||j.runner||j.pool);
+ const meta=el("span","sub",span(ref,"branch")," · ",Focus.runnerLabel(j,board.runners));
  const b=button("job",()=>openRecord(j,false,child),row(span(j.job,"name"),label(status,shade)),row(meta,span(reason,"time muted")));
  if(running)b.append(bar(j.percent,j.progress==="late"?"Over historical median":"Progress "+j.progress,j.progress==="late"));
  return b;
@@ -143,7 +145,24 @@ function usagePanel(){
    w.top_hosted?caption((w.top_hosted.compute_usd?"Highest estimated job cost":"Longest free hosted job")+" · "+w.top_hosted.job+" · "+w.top_hosted.reason+" · $"+w.top_hosted.compute_usd.toFixed(3)):null,
    caption("Sampled by completion time. USD before allowances. Storage assumes constant GitHub inventory. Cache excluded.")));
 }
+let homeMode="brief";
 function renderQueue(){
+ const tabs=el("div","fq-tabs");
+ for(const [mode,name] of [["brief","Daily brief"],["live","Live board"],["details","Details"]]){
+   const tab=button("",()=>{homeMode=mode;render()},name);
+   tab.setAttribute("aria-pressed",String(mode===homeMode));tabs.append(tab);
+ }
+ main.append(tabs);
+ if(homeMode==="details"){renderDetails();return}
+ const target=el("div","");
+ main.append(repository(),target);
+ Focus.mount(target,board,{
+   repo,live:homeMode==="live",offline:!connected,job:j=>openRecord(j),
+   board:()=>{homeMode="live";render()},
+   open:(id,direct)=>{Attention.select(id,repo,!direct);go("attention")}
+ });
+}
+function renderDetails(){
  const inFlight=active().filter(match),wait=board.waiting.filter(match);
  const offline=board.runners.filter(r=>!r.online&&match(r)).length;
  const n=repo?inFlight.length:board.current.busy;
@@ -152,7 +171,7 @@ function renderQueue(){
  main.append(el("div","title",heading),repository());
  const counts=Attention.count(board.attention,repo);
  if(counts.open||counts.later)main.append(button("needStrip",()=>go("attention"),
-   row(nameTag("Needs You"),label(counts.open+" open  ›")),sub(counts.summary)));
+   row(nameTag("Inbox"),label(counts.open+" open  ›")),sub(counts.summary)));
  const recap=el("div","");main.append(recap);
  Catchup.mount(recap,board,repo,{phone:true,online:()=>connected,
    finding:f=>openRecord(f),
@@ -183,7 +202,7 @@ function renderQueue(){
  if(idle.length){
   main.append(section("Idle runners",idle.length));
   for(const r of idle){
-   const last=board.jobs.find(j=>j.runner===r.name&&j.repo===r.repo);
+   const last=board.jobs.find(j=>j.runner===r.name&&j.repo===r.repo&&(j.runner_id==null||j.runner_id===r.id));
    main.append(last?button("entry",()=>openRecord(last),row(nameTag(r.display||r.name),label(text(last.status),tone(last.status))),sub("Last · "+last.job+" · "+endTime(last.end))):kv(r.display||r.name,r.os+" · Idle"))
   }
  }
@@ -299,10 +318,10 @@ function health(){
 function go(next){if(sheet.open)sheet.close();page=next;scrollTo(0,0);render()}
 function render(){
  if(!board)return;
- const bell=byId("needBell"),counts=Attention.count(board.attention);
+ const bell=byId("needBell"),paused=Focus.pausedCount(board,repo);
  bell.hidden=!board.attention;
- bell.querySelector("span").textContent=counts.open||"";
- bell.setAttribute("aria-label","Needs You · "+counts.open+" open");
+ bell.querySelector("span").textContent=paused||"";
+ bell.setAttribute("aria-label","Inbox"+(paused?" · "+paused+" paused":""));
  bell.setAttribute("aria-pressed",String(page==="attention"));
  if(!["attention","agents"].includes(page))main.replaceChildren();
  for(const b of document.querySelectorAll("nav button")){
@@ -343,7 +362,11 @@ function openRecord(j,run=false,child=false){
    const d=finding.diagnosis;
    const proof=el("div","finding",row(nameTag(d.title),label(d.confidence==="Pending"?"Pending":d.confidence+" confidence","warn")),
        span("Evidence · "+d.source,"label"),el("p","proof",d.evidence),span("Next check","label"),el("p","",d.next));
-   if(d.source!=="pending")proof.append(handoffControl(finding.handoff));
+   const ai=finding.ai,answer=ai?.deep||ai?.quick;
+   if(answer)proof.append(span("Local AI · "+(ai.deep?"27B":"9B")+" · verify against evidence","label"),
+      el("p","proof",answer.why),el("p","","Check · "+answer.check));
+   PhoneAI.attach(proof,finding);
+   if(d.source!=="pending")proof.append(handoffControl(finding.handoff,finding));
    list.push(proof);
  }
  if(j.status==="in_progress"){
@@ -352,7 +375,7 @@ function openRecord(j,run=false,child=false){
  }
  if(j.step&&!run)list.push(el("div","step",span(failed(status)?"Failed step":j.end?"Result":"Current step","label"),j.step));
  list.push(kv("Branch",j.branch+(j.base?" → "+j.base:"")),kv("Commit",j.sha.slice(0,12)));
- if(run)list.push(kv("Attempt",j.attempt));else list.push(kv("Runner",board.runners.find(r=>r.repo===j.repo&&r.name===j.runner)?.display||j.runner||j.pool),kv("Queue time",dur(j.wait_s)),kv("Runtime",dur(j.duration_s)));
+ if(run)list.push(kv("Attempt",j.attempt));else list.push(kv("Runner",Focus.runnerLabel(j,board.runners)),kv("Queue time",dur(j.wait_s)),kv("Runtime",dur(j.duration_s)));
  if(j.end)list.push(kv("Ended",new Date(j.end*1000).toLocaleString()));
  const links=el("div","links",urlLink(j.url,run?"GitHub run":"GitHub job"));
  if(j.pr)links.append(urlLink("https://github.com/"+j.repo+"/pull/"+j.pr,"PR #"+j.pr));
@@ -376,7 +399,7 @@ function stamp(){
  status.textContent=!connected?"Offline":!board?.github_at?"Starting":stale?"Stale":"Live · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago";
 }
 function unpaired(){
- Decisions.reset();Catchup.reset();
+ PhoneAI.reset();Decisions.reset();Catchup.reset();
  window.Lens?.reset();
  byId("needBell").hidden=true;Attention.reset();Agents.reset();
  connected=false;board=null;stamp();
@@ -389,16 +412,26 @@ function unpaired(){
 }
 async function poll(){
  if(busy)return;
- if(!local&&!linkPattern.test(pairing)){unpaired();return}
+ if(!local&&!tailnet&&!linkPattern.test(pairing)){unpaired();return}
  clearTimeout(timer);busy=true;
  let invalid=false;
  try{
+  if(tailnet&&!linkPattern.test(pairing)){
+    const r=await fetch("/tail-session",{method:"POST",credentials:"omit",cache:"no-store",body:new TextEncoder().encode("view"),
+      headers:{"Content-Type":"application/octet-stream","X-STQueue":"tail-session"},signal:AbortSignal.timeout(7000)});
+    const access=r.ok?await r.text():"";
+    if(!linkPattern.test(access))throw Error("Unavailable");
+    pairing=access;
+  }
   const [token,raw]=pairing.split(".");
   const control=new AbortController();
   const alarm=setTimeout(()=>control.abort(),8000);
   let r;
   try{r=await fetch("/feed",{cache:"no-store",credentials:"omit",headers:local?{}:{Authorization:"Bearer "+token},signal:control.signal})} finally{clearTimeout(alarm)}
-  if(r.status===403){invalid=true;unpaired();return}
+  if(r.status===403){
+    if(tailnet){pairing="";PhoneAI.reset();throw Error("Reconnect")}
+    invalid=true;unpaired();return
+  }
   if(!r.ok)throw Error("No collector");
   let next;
   if(local)next=await r.json();
@@ -426,8 +459,8 @@ async function poll(){
   connected=false;stamp();
   Decisions.offline();
   Catchup.disconnected();
-  banner("Connection lost. Check Wi-Fi and the STQueue collector. Showing the last snapshot.");
-  if(board&&page==="health")render();
+  banner(tailnet?"Connection lost. Check Tailscale and the PC. Approvals are paused.":"Connection lost. Check Wi-Fi and the STQueue collector. Showing the last snapshot.");
+  if(board&&(page==="health"||page==="queue"))render();
  }finally{
   busy=false;
   if(!invalid&&!document.hidden)timer=setTimeout(poll,5000);

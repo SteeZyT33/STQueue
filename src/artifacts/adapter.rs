@@ -9,7 +9,8 @@ pub(super) fn package(name: &str) -> bool {
 pub(super) fn family(i: &Item) -> String {
     match i.source.as_str() {
         "archive" => "Main build archive".into(),
-        "local" => i.runner.clone(),
+        "local" => crate::fleet::cache_display(&i.repo, i.rid, &i.runner)
+            .unwrap_or_else(|| i.runner.clone()),
         _ if package(&i.name) => if i.verified {
             "Host · verified PR"
         } else if i.branch == BRANCH {

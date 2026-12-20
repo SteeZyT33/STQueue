@@ -16,6 +16,30 @@ fn job_assignment_wins_when_github_busy_flag_lags() {
     assert_eq!(status["capacity"]["linux"]["busy"], 1);
     assert_eq!(status["runners"][1]["busy"], true);
 }
+#[test]
+fn job_labels_are_scoped_and_never_transfer_to_a_reused_name() {
+    let mut a = runner("worker", true);
+    a.id = 41;
+    let mut b = a.clone();
+    b.id = 42;
+    b.repo = "another/example".into();
+    let mut all = vec![b.clone(), a];
+    assert_eq!(Runner::for_job(&all, REPO, "worker", None).unwrap().id, 41);
+    assert!(Runner::for_job(&all, REPO, "worker", Some(42)).is_none());
+    assert!(Runner::for_job(&all, REPO, "hosted", None).is_none());
+    b.repo = REPO.into();
+    all.push(b);
+    assert!(Runner::for_job(&all, REPO, "worker", None).is_none());
+    assert_eq!(
+        Runner::for_job(&all, REPO, "worker", Some(41)).unwrap().id,
+        41
+    );
+    let mut job = json!({"repo":REPO,"runner":"worker","runner_id":99});
+    Runner::label_job(&all, &mut job);
+    assert_eq!(job["runner"], "worker");
+    assert!(job.get("runner_display").is_none());
+}
+
 fn job(status: &str) -> Job {
     let run: Run = serde_json::from_value(json!({
         "id": 42, "workflow_id": 7, "run_attempt": 1, "event":"pull_request",

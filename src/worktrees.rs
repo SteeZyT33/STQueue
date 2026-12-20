@@ -659,7 +659,7 @@ fn compare(a: &Task, b: &Task, out: &mut Vec<Flag>) {
         );
     }
 }
-fn git(root: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
     let mut cmd = Command::new("git");
     // Git 2.40 lacks --no-lazy-fetch. Block all transports even on versions
     // that ignore GIT_NO_LAZY_FETCH when an object is missing in a partial clone.
@@ -691,7 +691,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
     }
     String::from_utf8(data).map_err(|_| "Could not read UTF-8 paths".into())
 }
-fn check_origin(root: &Path, repo: &str) -> Result<()> {
+pub(crate) fn check_origin(root: &Path, repo: &str) -> Result<()> {
     let remote = git(root, &["remote", "get-url", "origin"])?;
     let origin = remote.trim().trim_end_matches(".git");
     if ![

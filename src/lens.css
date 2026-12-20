@@ -158,3 +158,14 @@ dialog#stq-lens[open]{display:flex;flex-direction:column}
  .lx-groups{flex-wrap:nowrap;overflow:auto}
  .lx-groups button{flex:none;max-width:86%}
 }
+.lx-locator{display:grid;grid-template-columns:1fr 1.2fr;gap:14px;align-items:start}
+.lx-box .lx-rank{display:grid;grid-template-columns:28px 1fr;padding:13px 0;align-items:start;border-top:1px solid var(--lx-line)}
+.lx-rank .lx-note{margin-top:3px}
+.lx-locator .lx-card>.lx-site{position:relative;margin:0 0 0 5px;padding:9px 0 8px 16px;border-left:1px solid #366058}
+.lx-site:before{content:"";position:absolute;top:14px;left:-4px;width:7px;height:7px;border-radius:50%;background:#7faaa0}
+.lx-primary-site:before{background:var(--lx-green);box-shadow:0 0 0 3px #57e6a31a}
+.lx-primary-site .lx-mono{color:var(--lx-green)}
+.lx-site .lx-line{gap:1px 12px}
+.lx-box .lx-rank a,.lx-box .lx-site a{overflow-wrap:anywhere}
+.lx-box .lx-locate,.na-job .lx-locate{margin-top:7px;color:#68e7b0;border:1px solid #315446;background:#102b23;border-radius:6px;padding:6px 10px;cursor:pointer}
+@media(max-width:760px){.lx-locator{grid-template-columns:1fr}.lx-box .lx-locate,.na-job .lx-locate{min-height:42px}}

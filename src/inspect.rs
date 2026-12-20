@@ -146,9 +146,15 @@ impl Detail {
             }
             if let Some(j) = self.jobs.iter_mut().find(|j| j["id"] == f.info["id"]) {
                 j["diagnosis"] = json!(f.diagnosis);
+                if let Some(ai) = &f.ai {
+                    j["ai"] = json!(ai)
+                }
             } else {
                 self.jobs.push(json!(f))
             }
+        }
+        for job in &mut self.jobs {
+            Runner::label_job(&b.runners, job);
         }
     }
     pub fn incomplete(&self) -> bool {

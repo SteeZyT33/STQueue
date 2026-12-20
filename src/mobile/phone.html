@@ -22,25 +22,29 @@
 <script defer src="/preflight.js"></script>
 <script defer src="/agent-audit.js"></script>
 <script defer src="/agents.js"></script>
+<link rel="stylesheet" href="/focus.css"><script defer src="/focus.js"></script>
 <script defer src="/attention.js"></script>
 <script defer src="/activity.js"></script>
 <script defer src="/nacl.js"></script>
 <script defer src="/handoff.js"></script>
 <script defer src="/decisions.js"></script>
+<link rel="stylesheet" href="/local-ai.css">
+<script defer src="/local-ai.js"></script>
+<script defer src="/phone-ai.js"></script>
 <script defer src="/mobile.js"></script>
 </head>
 <body>
 <div class="shell">
 <header>
   <div class="mark"><img src="/apple-touch-icon.png" width="33" height="33" alt="">ST<span>Queue</span></div>
-  <button id="needBell" hidden aria-label="Needs You"><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 4 2 5 2 7H4c0-2 2-3 2-7M10 20a2.5 2.5 0 0 0 4 0M12 2v2"/></svg><span></span></button>
+  <button id="needBell" hidden aria-label="Inbox"><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 4 2 5 2 7H4c0-2 2-3 2-7M10 20a2.5 2.5 0 0 0 4 0M12 2v2"/></svg><span></span></button>
   <button id="refresh" aria-label="Refresh status"><span id="sync" role="status">Connecting</span><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
 </header>
 <div id="notice" role="status" hidden></div>
 <section id="decisions" hidden aria-label="Paused agent actions"></section>
 <main id="screen"><p class="muted">Connecting to your runners…</p></main>
 <nav aria-label="Mobile dashboard">
- <button data-page="queue" aria-current="page"><svg viewBox="0 0 24 24"><path d="M2 12h5L10 3l4 18 3-9h5"/></svg>Queue</button>
+ <button data-page="queue" aria-current="page"><svg viewBox="0 0 24 24"><path d="M2 12h5L10 3l4 18 3-9h5"/></svg>Home</button>
  <button data-page="prs"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.4"/><circle cx="6" cy="19" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="M6 8v8m12 0V9a4 4 0 0 0-4-4h-2m3-3-3 3 3 3"/></svg>PRs</button>
  <button data-page="history"><svg viewBox="0 0 24 24"><path d="M3 11A9 9 0 1 1 5 18M3 4v7h6m3-4v6l4 2"/></svg>History</button>
  <button data-page="health"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M10 10h4v4h-4z"/></svg>Health</button>
