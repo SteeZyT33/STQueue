@@ -213,10 +213,14 @@ window.Attention=(()=>{
    };
    draw();return box;
  }
+ function testName(tag,name){
+   const e=el(tag,"");
+   name.split(/(?<=_)|(?<=::)/).forEach((part,i)=>{if(i)e.append(el("wbr",""));e.append(part)});
+   return e;
+ }
  function incidents(root,series,data,opt,compact,refresh,show){
    const col=el("div","na-list"),grid=el("div","na-grid inc-grid",col);
    const offline=data.stale||!data.investigations?.available;
-   const total=series.reduce((a,r)=>a+r.jobs,0), live=series.filter(r=>r.active.length).length;
    const status=r=>offline||r.state==="unconfirmed"?"Check sync":({working:"In progress",open:"Open",history:"History"}[r.state]);
    const owner=a=>a.fresh&&a.owner?.expires>now()?a.owner.agent:"";
    const names=r=>[...new Set(r.active.map(owner).filter(Boolean))].join(", ");
@@ -227,12 +231,13 @@ window.Attention=(()=>{
      root.append(el("div","na-empty",el("h2","","No incidents in this view"),el("p","","Incidents appear after a repeat failure or a matching pass. Other failures stay in Recovery.")));
      return;
    }
-   root.append(el("div","inc-strip",el("strong","",live+" active"),el("span","",total+" matched failures"),el("span","","Last 7 days")));
    if(outcome!=="all")series=series.filter(r=>r.resolutions?.pairs?.some(p=>p.status===outcome));
    if(!series.length){
      root.append(el("div","na-empty",el("h2","","No matching reviews"),button("fq-back",()=>{outcome="all";refresh()},"Show all incidents")));
      return;
    }
+   const total=series.reduce((a,r)=>a+r.jobs,0), live=series.filter(r=>r.active.length).length;
+   root.append(el("div","inc-strip",el("strong","",live+" active"),el("span","",total+(total===1?" matched failure":" matched failures")),el("span","","Last 7 days")));
    const chosen=series.find(r=>r.id===incidentId)||(!compact?series[0]:null);
    function pick(id){
       incidentId=id;refresh();
@@ -240,13 +245,13 @@ window.Attention=(()=>{
       e?.focus({preventScroll:true});if(compact)e?.scrollIntoView({block:"start"});
    }
    if(!compact||!chosen)for(const r of series){
-     const title=r.test?.split("::").at(-1)||r.title;
+     const title=testName("strong",r.test?.split("::").at(-1)||r.title);
      const meta=joinIncident(r.workflow,r.job);
      const size=joinIncident(r.jobs+(r.jobs===1?" failure":" failures"),r.prs?r.prs+" PR"+(r.prs===1?"":"s"):"",clock(r.last));
      const b=button("na-item inc-item "+r.state,()=>pick(r.id),
         el("span","inc-line",el("span","inc-status",status(r)),
           el("span","inc-owner",offline?"":names(r)),spark(r)),
-        el("strong","",title),el("span","inc-mono",meta),
+        title,el("span","inc-mono",meta),
         outcome!=="candidate"&&r.resolutions?.verified?el("span","inc-label verified",r.resolutions.verified+" verified"):r.resolutions?.candidates?el("span","inc-label candidate",r.resolutions.candidates+" to review"):null,
         el("span","inc-line",el("span","",size),el("span","",!opt.repo&&data.repos.length>1?r.repo:"")));
      b.dataset.key=r.id;b.setAttribute("aria-pressed",String(r===chosen));col.append(b);
@@ -261,7 +266,7 @@ window.Attention=(()=>{
        el("h2","",r.title),el("div","inc-mono",joinIncident(r.repo,r.workflow,r.job)),
        el("div","inc-metrics",...[["Failures",r.jobs],["Runs",r.runs],["PRs",r.prs]].map(([k,v])=>el("div","",el("b","",String(v)),el("span","",k)))));
      const proof=el("div","inc-proof",el("h3","","Why these match"),
-       el("p","",joinIncident(r.hosting,r.pool,r.signal)),r.test&&el("code","",r.test),
+       el("p","",joinIncident(r.hosting,r.pool,r.signal)),r.test&&testName("code",r.test),
        el("p","",r.shared?"A shared investigation covers runs with one failed job. Verify each revision before applying a fix.":"Related symptoms only. Check each run separately before deciding on a common fix."));
      const memory=resolutions(r,!opt.phone&&!data.stale&&data.incident_history_persistent===true);
      if(memory)p.append(memory);
