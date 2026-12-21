@@ -161,6 +161,12 @@ impl Dashboard {
         status["running"] = serde_json::json!(running);
         status["job_totals"] = totals;
         let mut inbox = self.inbox.update(&status, t, &ongoing);
+        let incident_limit = crate::diagnostics::incidents::MAX_SERIES;
+        inbox["incidents_limited"] = (b.diagnostics.incidents.len() > incident_limit).into();
+        inbox["incidents"] = serde_json::json!(
+            &b.diagnostics.incidents[..b.diagnostics.incidents.len().min(incident_limit)]
+        );
+        inbox["incident_history_persistent"] = b.diagnostics.persistent.into();
         registry.1.publish(&mut inbox, &status, t);
         let reports = self.data.lock().unwrap().reports.clone();
         inbox["reporting"] = reports.snapshot(&status);

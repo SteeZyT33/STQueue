@@ -1,5 +1,6 @@
 mod classify;
 mod doctor;
+pub(crate) mod incidents;
 mod store;
 pub use store::history;
 pub(crate) use store::{carry_forward, replay_failures};
@@ -68,6 +69,8 @@ pub struct Report {
     pub pending: usize,
     pub missing: usize,
     pub failures: Vec<Failure>,
+    #[serde(skip)]
+    pub(crate) incidents: Vec<Value>,
     pub doctor: Vec<doctor::Check>,
     pub warning: String,
 }

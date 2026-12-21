@@ -17,7 +17,9 @@ Ask your agent to list STQueue repositories and check the open failures for a PR
 
 Use the exact `repo`, `run_id`, `attempt` and `sha` from a current case for investigation and renewal. Add `job_id` for location. Release takes only the first three fields. A missing revision cannot be claimed through MCP. The collector is authoritative. `mine` is permission to investigate only. On `owned`, defer to the displayed owner. On any other result, ownership is unconfirmed. Never infer a shared cause from a shared test name alone.
 
-Each claim covers one repository, run ID and attempt. Renew within ten minutes. It expires after fifteen minutes without renewal. The server uses the client's runtime session ID when supplied and otherwise generates a private process identity. Keep a separate stdio process per investigation session. A restarted client may have to wait for expiry. Avoid mixing the CLI hook and MCP when the client does not pass the same session ID to both.
+Each claim starts on one repository, run ID and attempt. A v0.36 collector can share it with closely matching open failures across PRs. On `stq_cases`, `incident.id` links the history and `incident.shared` indicates eligibility. On a covered run the owner includes `via_incident`, `run_id` and `attempt` pointing to the original claim. An `owned` result always means defer, even for the same agent on another run. Renew and release only the original claim. A mixed failure can list `related_incidents` but its claim stays separate.
+
+Renew the claim within ten minutes. It expires after fifteen minutes without renewal. The server uses the client's runtime session ID when supplied and otherwise generates a private process identity. Keep a separate stdio process per investigation session. A restarted client may have to wait for expiry. Avoid mixing the CLI hook and MCP when the client does not pass the same session ID to both.
 
 ## On the Windows collector
 

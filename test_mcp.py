@@ -75,6 +75,19 @@ class Coordination(unittest.TestCase):
                     candidates=[dict(sha=SHA, site=dict(path="example.py", line=21), raw=SECRET)],
                     trace=[dict(path="example.py", symbol="test_one", raw=SECRET)])
 
+    def test_incident_owner_on_another_pr(self):
+        incident = dict(id="INC-DEMO", shared=True, jobs=4, prs=3)
+        self.case["incident"] = incident
+        self.case["owner"] = dict(agent="codex", run_id=555, attempt=1, via_incident="INC-DEMO")
+        self.lease = ("codex", "another session")
+        listing = self.b.call("list", REPO)
+        self.assertEqual(listing["cases"][0]["incident"], incident)
+        self.assertEqual(listing["cases"][0]["owner"]["run_id"], 555)
+        response = self.b.call("claim", REPO, 123, 2, SHA)
+        self.assertEqual(response["state"], "owned")
+        self.assertEqual(response["owner"]["via_incident"], incident["id"])
+        self.assertNotIn("brief", response)
+
     def test_handoff(self):
         key = (REPO, 123, 2, SHA)
         first = self.a.call("claim", *key)

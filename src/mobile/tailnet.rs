@@ -4,7 +4,7 @@ use super::*;
 use serde_json::Value;
 use std::{collections::HashMap, path::Path, process::Command};
 
-pub(super) const ADDR: &str = "127.0.0.1:47874";
+pub(super) const ADDR: &str = "127.0.0.1:47875";
 #[derive(PartialEq)]
 struct Identity {
     host: String,
@@ -152,6 +152,17 @@ pub(super) fn start(pc: String, phone: String) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn launcher_targets_only_the_phone_listener() {
+        let launcher = include_str!("../../remote.ps1");
+        let port = ADDR.strip_prefix("127.0.0.1:").unwrap();
+        assert!(launcher.contains(&format!("$viewerPort = {port}")));
+        assert!(launcher.contains(r#"$backend = "http://127.0.0.1:$viewerPort""#));
+        let wire = include_str!("../registry/wire.rs");
+        assert!(!wire.contains(ADDR));
+        assert!(!launcher.contains("http://127.0.0.1:47874"));
+    }
+
     // Only reserved example names and documentation addresses are used here.
     fn fixture_identity(status: &Value, pc: &str, phone: &str) -> Option<Identity> {
         identity_for_domain(status, pc, phone, ".invalid")

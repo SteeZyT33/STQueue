@@ -1,0 +1,351 @@
+//! Durable incident identities. The audit ledger already persists each observation,
+//! including replaced attempts. Only the mapping to a short public ID needs a table.
+use super::Failure;
+use rusqlite::{params, Connection, Result};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) const WEEK: i64 = 7 * 86400;
+pub(crate) const MAX_SERIES: usize = 64;
+
+pub(super) fn init(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS ci_incidents(
+      repo TEXT NOT NULL, pattern TEXT NOT NULL,
+      id TEXT NOT NULL UNIQUE DEFAULT ('INC-' || hex(randomblob(6))),
+      first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+      PRIMARY KEY(repo,pattern))",
+    )
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Pattern<'a> {
+    repo: &'a str,
+    workflow: &'a str,
+    job: &'a str,
+    pool: &'a str,
+    hosting: &'static str,
+    machine: &'a str,
+    symptom: &'a str,
+    signal: &'a str,
+    shared: bool,
+}
+impl Pattern<'_> {
+    fn key(&self) -> String {
+        json!([
+            1,
+            self.workflow,
+            self.job,
+            self.pool,
+            self.hosting,
+            self.machine,
+            self.symptom,
+            self.signal,
+            self.shared
+        ])
+        .to_string()
+    }
+}
+
+fn pattern(f: &Failure) -> Option<Pattern<'_>> {
+    let d = &f.diagnosis;
+    let (repo, workflow, job, pool, runner) = (
+        f.field("repo"),
+        f.field("workflow"),
+        f.field("job"),
+        f.field("pool"),
+        f.field("runner"),
+    );
+    if [repo, workflow, job]
+        .iter()
+        .any(|s| s.is_empty() || s.len() > 256)
+        || pool.len() > 128
+        || runner.len() > 256
+    {
+        return None;
+    }
+    let (hosting, mut machine) = if f.info["self_hosted"] == true && !runner.is_empty() {
+        ("Self-hosted", runner)
+    } else if f.info["self_hosted"] == false
+        && (f.field("runner_group") == "GitHub Actions"
+            || runner
+                .strip_prefix("GitHub Actions ")
+                .is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())))
+    {
+        ("GitHub-hosted", "")
+    } else {
+        ("Unknown", "")
+    };
+    let symptom = d.signature.as_str();
+    let mut signal = "";
+    let shared = match (d.category.as_str(), d.title.as_str()) {
+        ("GitHub", "Actions budget" | "Artifact storage quota") if d.confidence == "High" => true,
+        (
+            "Runner",
+            "Disk space exhausted"
+            | "Windows privilege missing"
+            | "Docker unavailable"
+            | "PowerShell policy",
+        ) if d.confidence == "High" && !pool.is_empty() && hosting != "Unknown" => true,
+        ("Tests", "Pytest failure") if !pool.is_empty() && hosting != "Unknown" => {
+            let test = symptom.strip_prefix("pytest:")?;
+            if test.is_empty()
+                || test.len() > 230
+                || !test
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.:".contains(&b))
+            {
+                return None;
+            }
+            // Group by test and pool, not by which slot happened to run it.
+            machine = "";
+            let signals: Vec<_> = d
+                .signals
+                .iter()
+                .filter(|s| {
+                    matches!(
+                        s.as_str(),
+                        "Unix socket path too long"
+                            | "fixture source mismatch"
+                            | "dependent database objects prevent schema change"
+                    )
+                })
+                .collect();
+            if signals.len() == 1 {
+                signal = signals[0];
+            }
+            // A name or an assertion alone is never sufficient. Treat old
+            // records without a structured count as advisory.
+            !signal.is_empty() && test.contains(".py::") && d.failed_tests == Some(1)
+        }
+        _ => return None,
+    };
+    if symptom.is_empty() || (d.category != "Tests" && symptom != d.title) {
+        return None;
+    }
+    Some(Pattern {
+        repo,
+        workflow,
+        job,
+        pool,
+        hosting,
+        machine,
+        symptom,
+        signal,
+        shared,
+    })
+}
+
+// Rebuild a 7-day view from the full ledger, independently of the 50-job UI sample.
+// No logs, raw diagnostic evidence, session identifiers or agent secrets are copied.
+pub(super) fn build(db: &Connection, failures: &[Failure], t: i64) -> Result<Vec<Value>> {
+    let mut groups: BTreeMap<Pattern<'_>, Vec<&Failure>> = BTreeMap::new();
+    for f in failures {
+        let end = f.info["end"].as_i64().unwrap_or_default();
+        if !(t - WEEK..=t).contains(&end)
+            || ["run_id", "id", "attempt"]
+                .iter()
+                .any(|k| f.info[k].as_u64().unwrap_or_default() == 0)
+        {
+            continue;
+        }
+        if let Some(p) = pattern(f) {
+            groups.entry(p).or_default().push(f);
+        }
+    }
+    let mut series = vec![];
+    let tx = db.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM ci_incidents WHERE last_seen < ?",
+        [t - 90 * 86400],
+    )?;
+    for (p, mut rows) in groups {
+        if rows.len() < 2 {
+            continue;
+        }
+        rows.sort_by_key(|f| std::cmp::Reverse((f.info["end"].as_i64(), f.info["id"].as_u64())));
+        let last = rows[0].info["end"].as_i64().unwrap();
+        let first = rows.last().unwrap().info["end"].as_i64().unwrap();
+        let key = p.key();
+        tx.execute(
+            "INSERT INTO ci_incidents(repo,pattern,first_seen,last_seen) VALUES(?,?,?,?)
+            ON CONFLICT(repo,pattern) DO UPDATE SET first_seen=min(first_seen,excluded.first_seen),
+              last_seen=max(last_seen,excluded.last_seen)
+              WHERE first_seen>excluded.first_seen OR last_seen<excluded.last_seen",
+            params![p.repo, key, first, last],
+        )?;
+        let (id, since): (String, i64) = tx.query_row(
+            "SELECT id,first_seen FROM ci_incidents WHERE repo=? AND pattern=?",
+            params![p.repo, key],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let mut prs = BTreeSet::new();
+        let mut runs = BTreeSet::new();
+        let mut history = Vec::new();
+        let mut bins = [0u32; 7];
+        let mut replaced = 0;
+        for f in &rows {
+            let v = &f.info;
+            if let Some(pr) = v["pr"].as_u64() {
+                prs.insert(pr);
+            }
+            runs.insert(v["run_id"].as_u64().unwrap());
+            let age = (t - v["end"].as_i64().unwrap()) / 86400;
+            bins[6 - age.min(6) as usize] += 1;
+            let superseded = v["superseded"] == true;
+            replaced += usize::from(superseded);
+            if history.len() < 20 {
+                let sha = f.field("sha");
+                let rev = sha
+                    .get(..8)
+                    .filter(|s| s.bytes().all(|b| b.is_ascii_hexdigit()));
+                history.push(
+                    json!({"run_id":v["run_id"],"attempt":v["attempt"],"job_id":v["id"],
+                   "pr":v["pr"],"sha":rev,"end":v["end"],"superseded":superseded}),
+                );
+            }
+        }
+        let members: Vec<_> = rows
+            .iter()
+            .filter(|f| f.info["superseded"] != true && f.info["end"].as_i64().unwrap() > t - 86400)
+            .map(|f| f.info["id"].clone())
+            .collect();
+        let f = rows[0];
+        let check = if p.hosting == "GitHub-hosted" && p.symptom == "Disk space exhausted" {
+            "Check the first failed write and disk use on the hosted runner. Freeing space on this PC cannot help."
+        } else {
+            &f.diagnosis.next
+        };
+        series.push(
+            json!({"id":id,"repo":p.repo,"title":f.diagnosis.title,"workflow":p.workflow,
+            "job":p.job,"pool":p.pool,"hosting":p.hosting,"shared":p.shared,
+            "test":p.symptom.strip_prefix("pytest:"),"signal":p.signal,"check":check,
+            "since":since,"last":last,"first":first,"jobs":rows.len(),"runs":runs.len(),
+            "prs":prs.len(),"bins":bins,"superseded":replaced,"history":history,"members":members}),
+        );
+    }
+    tx.commit()?;
+    series.sort_by_key(|v| std::cmp::Reverse(v["last"].as_i64()));
+    Ok(series)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diagnostics::{classify, store};
+    const T: i64 = 1_800_000_000;
+
+    fn fail(id: u64, msg: &str) -> Failure {
+        Failure {
+            info: json!({"repo":"team/demo","job":"backend","workflow":"Checks","pool":"ubuntu-latest",
+                "runner":format!("GitHub Actions {id}"),"self_hosted":false,"id":id,"end":T-120+id as i64,
+                "sha":"abcdef1234567890","run_id":id*10,"pr":id,"attempt":1}),
+            diagnosis: classify::analyze("failure", msg.as_bytes(), "log"),
+            ..Default::default()
+        }
+    }
+    const DISK: &str = "##[error]no space left on device";
+    fn db() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        c
+    }
+    #[test]
+    fn repeat_requires_same_scope_and_evidence() {
+        let c = db();
+        for (field, value) in [
+            ("repo", json!("team/second")),
+            ("pool", json!("windows-latest")),
+            ("workflow", json!("Coverage")),
+            ("job", json!("publish")),
+            ("self_hosted", json!(true)),
+        ] {
+            let mut b = fail(2, DISK);
+            b.info[field] = value;
+            assert!(build(&c, &[fail(1, DISK), b], T).unwrap().is_empty());
+        }
+        let mut a = fail(1, DISK);
+        let mut b = fail(2, DISK);
+        a.info["self_hosted"] = true.into();
+        b.info["self_hosted"] = true.into();
+        assert!(build(&c, &[a, b], T).unwrap().is_empty());
+        assert!(build(&c, &[fail(1, ""), fail(2, "")], T)
+            .unwrap()
+            .is_empty());
+        let mut retry = fail(2, DISK);
+        retry.info["superseded"] = true.into();
+        let groups = build(&c, &[fail(1, DISK), retry], T).unwrap();
+        assert_eq!(groups[0]["members"], json!([1]));
+        assert_eq!(groups[0]["prs"], 2);
+        assert_eq!(groups[0]["superseded"], 1);
+        assert_eq!(groups[0]["bins"][6], 2);
+        assert_eq!(groups[0]["shared"], true);
+        assert!(groups[0]["check"].as_str().unwrap().contains("hosted"));
+        assert!(build(&c, &[fail(1, DISK), fail(2, DISK)], T + WEEK)
+            .unwrap()
+            .is_empty());
+    }
+    #[test]
+    fn names_are_advisory_without_a_specific_single_case_signal() {
+        let c = db();
+        let named = "FAILED tests/test_one.py::test_a";
+        let socket = format!("{named}\nE OSError: AF_UNIX path too long");
+        for (msg, shared) in [
+            (named.to_string(), false),
+            (socket.clone(), true),
+            (
+                format!("{socket}\nFAILED tests/test_other.py::test_b"),
+                false,
+            ),
+        ] {
+            let v = build(&c, &[fail(1, &msg), fail(2, &msg)], T).unwrap();
+            assert_eq!(v.len(), 1);
+            assert_eq!(v[0]["shared"], shared);
+            assert!(!v[0].to_string().contains("OSError"));
+        }
+        assert!(build(&c, &[fail(1, &socket), fail(2, named)], T)
+            .unwrap()
+            .is_empty());
+    }
+    #[test]
+    fn identity_survives_restart_and_late_backfill() {
+        let path = std::env::temp_dir().join(format!(
+            "stq-incidents-{}.sqlite",
+            getrandom::u64().unwrap()
+        ));
+        let open = || {
+            let c = Connection::open(&path).unwrap();
+            init(&c).unwrap();
+            c
+        };
+        let a = build(&open(), &[fail(2, DISK), fail(3, DISK)], T).unwrap();
+        let b = build(&open(), &[fail(3, DISK), fail(1, DISK), fail(2, DISK)], T).unwrap();
+        assert_eq!(a[0]["id"], b[0]["id"]);
+        assert_eq!(b[0]["since"], T - 119);
+        assert_eq!(b[0]["jobs"], 3);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    #[ignore = "Read-only local audit replay with STQ_INCIDENT_AUDIT"]
+    fn replay_incidents() {
+        let path = std::path::PathBuf::from(std::env::var_os("STQ_INCIDENT_AUDIT").unwrap());
+        let t = crate::model::now();
+        let failures = store::replay_failures(&path, t - WEEK, t).unwrap();
+        let c = db();
+        let series = build(&c, &failures, t).unwrap();
+        assert_eq!(build(&c, &failures, t).unwrap(), series);
+        let mut ids = BTreeSet::new();
+        let mut matched = 0;
+        println!("{} failed jobs, {} series", failures.len(), series.len());
+        for s in &series {
+            assert!(ids.insert(s["id"].as_str().unwrap()));
+            matched += s["jobs"].as_u64().unwrap();
+            println!(
+                "{}: {} jobs / {} PRs, {} superseded, shared={}",
+                s["title"], s["jobs"], s["prs"], s["superseded"], s["shared"]
+            );
+        }
+        println!("Matched {matched} jobs");
+        assert!(matched <= failures.len() as u64);
+    }
+}

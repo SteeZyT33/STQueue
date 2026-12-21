@@ -123,9 +123,10 @@ def hook_reply(result):
     out = {"hookEventName": "PreToolUse"}
     if state == "owned":
         out["permissionDecision"] = "deny"
+        anchor = result["owner"]
         out["permissionDecisionReason"] = (
-            f"STQueue · {result['owner']['agent']} is already investigating run "
-            f"{result['run_id']} attempt {result['attempt']}. Skip duplicate triage. "
+            f"STQueue · {anchor['agent']} is already investigating run "
+            f"{anchor.get('run_id', result['run_id'])} attempt {anchor.get('attempt', result['attempt'])}. Skip duplicate triage. "
             "Check stqueue-ci list for availability.")
     elif state == "mine":
         out["additionalContext"] = (

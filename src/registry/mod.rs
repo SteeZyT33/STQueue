@@ -30,6 +30,7 @@ stq agent drift [--agent ID_OR_KEY] [--json]    Review access changes
 stq agent preflight --help    Check a proposed access policy before launch
 stq agent enroll ID --repo OWNER/REPO --node MACHINE --provider NAME --location local|remote|cloud
 stq agent cases [--json]          Current failed runs and investigation owners
+stq agent incidents [--json]      Recurring failures and active investigations
 stq agent ci ID enable|disable    Allow compact case summaries and ownership for the enrolled repo
 stq agent revoke ID
 
@@ -361,6 +362,35 @@ pub(crate) fn cli(args: &[String]) -> Result<(), String> {
                     text("repo"),
                     text("objective")
                 );
+            }
+        }
+        "incidents" if args.len() == 1 || args[1..] == ["--json"] => {
+            let raw = crate::dashboard::get("/api/attention")?;
+            let inbox: Value = serde_json::from_str(&raw).map_err(|_| "Unreadable inbox")?;
+            let rows = inbox["incidents"]
+                .as_array()
+                .ok_or("Waiting for a v0.36 collector")?;
+            if args.len() > 1 {
+                println!(
+                    "{}",
+                    json!({"schema":1,"stale":inbox["stale"],"github_at":inbox["github_at"],
+                    "persistent":inbox["incident_history_persistent"],"limited":inbox["incidents_limited"],"incidents":rows})
+                );
+            } else {
+                println!("{} recurring incidents · past 7 days", rows.len());
+                for r in rows {
+                    let label = |k: &str| safe(r[k].as_str().unwrap_or_default());
+                    println!(
+                        "{} · {} · {} / {} · {} jobs · {} PRs · {}",
+                        label("id"),
+                        label("repo"),
+                        label("title"),
+                        label("job"),
+                        r["jobs"],
+                        r["prs"],
+                        label("state")
+                    );
+                }
             }
         }
         "cases" if args.len() == 1 || args[1..] == ["--json"] => {

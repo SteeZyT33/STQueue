@@ -117,7 +117,7 @@ class Bridge:
             if op == "list":
                 selected = [c for c in rows if (not pr or c.get("pr") == pr)
                             and (not run or c["run_id"] == run)]
-                page = [pick(c, "pr sha run_id attempt finding jobs fresh job_ids owner same_test")
+                page = [pick(c, "pr sha run_id attempt finding jobs fresh job_ids owner same_test incident related_incidents")
                         for c in selected[offset:offset+20]]
                 return {"state": "stale" if stale else "list", "repo": p["repo"],
                         "agent": p["agent"], "total": len(selected), "cases": page,
@@ -135,7 +135,7 @@ class Bridge:
                     return {"state": "not_current"}
             action = "renew" if op == "locate" else op
             result = self.send(p, action, run, attempt, self.session)
-            out = pick(result, "state owner run_id attempt expires")
+            out = pick(result, "state owner run_id attempt expires incident")
             if result["state"] != "mine":
                 return out
             brief = result["brief"]
@@ -181,7 +181,7 @@ def server(bridge):
     @app.tool(annotations=READ)
     def stq_cases(repo: str, pr: Number | None = None, run_id: Number | None = None,
                   offset: Annotated[int, Field(ge=0, strict=True)] = 0) -> dict[str, Any]:
-        """List active CI failures, assigned investigators and related PRs. Stale data is advisory."""
+        """List CI failures, incident links and owners. An owner via_incident covers this run from another attempt. Stale data is advisory."""
         return bridge.call("list", repo, run=run_id, pr=pr, offset=offset)
 
     @app.tool(annotations=WRITE)

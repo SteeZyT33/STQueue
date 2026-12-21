@@ -3,7 +3,9 @@ param([switch]$Stop)
 $ErrorActionPreference='Stop'
 $ts = 'C:\Program Files\Tailscale\tailscale.exe'
 $viewer = Join-Path $PSScriptRoot 'stq-remote.exe'
-$backend = 'http://127.0.0.1:47874'
+# Agent check-ins already own 47874. Never proxy the check-in listener.
+$viewerPort = 47875
+$backend = "http://127.0.0.1:$viewerPort"
 $collector = Join-Path $PSScriptRoot 'stq.exe'
 function Read-TailState {
     $json = & $ts status --json
@@ -98,12 +100,12 @@ if (!$service) {
     Start-Sleep -Seconds 3
     if ($p.HasExited) {throw 'Start the STQueue collector first.'}
 } elseif ((Get-Process -Id $service.OwningProcess).Path -notin @($collector,(Join-Path $PSScriptRoot 'STQueue.exe'))) {throw 'Unexpected collector listener.'}
-if (Get-NetTCPConnection -State Listen -LocalPort 47874 -ErrorAction SilentlyContinue) {throw 'Port 47874 is already occupied.'}
+if (Get-NetTCPConnection -State Listen -LocalPort $viewerPort -ErrorAction SilentlyContinue) {throw "Port $viewerPort is already occupied."}
 $process = Start-Process -FilePath $viewer -ArgumentList @('--tailscale',$state.Self.ID,$device.ID) -WindowStyle Hidden -WorkingDirectory $PSScriptRoot -PassThru
 try {
     for($i=0; $i -lt 30; $i++) {
         if ($process.HasExited) {throw 'Start failed. Recheck the Tailscale account and selected phone.'}
-        $listener=Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 47874 -State Listen -ErrorAction SilentlyContinue
+        $listener=Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort $viewerPort -State Listen -ErrorAction SilentlyContinue
         if ($listener.OwningProcess -eq $process.Id) {break}
         Start-Sleep -Milliseconds 350
     }

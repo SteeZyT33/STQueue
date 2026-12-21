@@ -9,6 +9,8 @@ pub struct Finding {
     pub next: String,
     pub source: String,
     pub signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_tests: Option<usize>,
     // Fixed vocabulary only. Never save assertion values or arbitrary log text.
     #[serde(default)]
     pub signals: Vec<String>,
@@ -29,6 +31,7 @@ fn finding(
         next: next.into(),
         source: source.into(),
         signature: title.into(),
+        failed_tests: None,
         signals: vec![],
     }
 }
@@ -270,6 +273,7 @@ pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
     if cases > 0 {
         let mut f=make("Tests","Pytest failure","Medium",&format!("{cases} failed pytest case{}. {}{}.",if cases==1{""}else{"s"},names.iter().take(3).cloned().collect::<Vec<_>>().join(" · "),if names.len()>3{" · more in GitHub"}else{""}),
         "Inspect the failing tests at this commit. Compare the same SHA on another runner before attributing the failure to code or the host.");
+        f.failed_tests = Some(cases);
         f.signature = format!("pytest:{}", names[0]);
         return f;
     }

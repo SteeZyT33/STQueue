@@ -4,6 +4,16 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## v0.36 · Incidents
+
+Open [Inbox → Incidents](http://127.0.0.1:47871/attention#view=incidents) or run `stq agent incidents --json` on the collector. Choose a group to see its evidence, seven daily counts from oldest to newest, current owners and links to the latest 20 failed jobs. Select **View** to inspect an active run. Paired viewers can review the same information. The previous 24-hour Inbox rules still determine which runs can be claimed.
+
+The collector groups at least two matching jobs from the last seven days. It compares repository, workflow, job, hosting and pool. Local infrastructure errors also require the same runner. A local SQLite table keeps each identity and the first and latest observations, expiring after 90 days without another matching group. The timeline is rebuilt from existing audit records. Session-only history, partial scans and retention limits can reduce coverage. Up to 64 groups appear, newest first with active rows promoted. Counts include superseded attempts. Only current runs can carry an investigation. **History** means there is no linked current run. It does not certify a fix.
+
+- **Shared investigation.** A single failed job can share an owner for a high-confidence provider limit, disk error, Windows privilege issue, PowerShell policy or Docker availability error. Named pytest failures additionally require one recorded failing case and a matching specific signal for a fixture source mismatch, socket length or dependent database objects. Confirm the cause on each revision.
+- **Compare separately.** A test name alone, an older test record without a count, and runs with multiple failed jobs retain separate ownership. Unknown failures stay in their individual runs.
+- **Handoff.** Claude or Codex claims the original run as usual. A second session receives `owned` and the original run ID and attempt. Only the original session can renew or release against that run. Release, expiry, loss of eligibility or revocation allows a sibling to take over. Always refresh and claim before starting work. Incidents never trigger reruns, model calls, edits or GitHub comments.
+
 ## v0.35 · Automatic PR reports
 
 From **Inbox → PR reports** on the collector, choose a repository. **Preview only** checks a current failure against GitHub and shows the Markdown without publishing. **Enable for future failures** lets the collector post and update comments on private, same-repository pull requests as the signed-in GitHub account. GitHub can notify subscribers and run comment-triggered automation. Use one publishing collector per repository.
@@ -86,7 +96,7 @@ Three high-confidence rules cover Actions budget, artifact storage quota and exh
 
 Keep the PC awake. Leave the collector, remote viewer and Tailscale running. If you restart the PC, relaunch **STQueue Remote.cmd** and select your phone again. To remove access, use **Stop STQueue Remote.cmd**. It stops this viewer and removes the matching Serve mapping if it can verify it. Check `tailscale serve status` if the PC was disconnected. For a lost phone also remove the device from Tailscale.
 
-The new backend binds to `127.0.0.1:47874` only. It checks forwarded HTTPS host, identity and source address against the selected phone and PC node IDs in Tailscale status. Identity lookups are cached for up to 15 seconds. A change to the DNS name or addresses may require restarting setup. The loopback interface is trusted. Never forward the PC dashboard, pairing listener, agent API or Wi-Fi viewer through Serve. Do not enable Funnel.
+The remote phone backend binds to `127.0.0.1:47875` only. Port 47874 belongs to agent check-ins. Stop any older remote viewer with its matching launcher before upgrading. The new launcher refuses to replace a different Serve route. It checks forwarded HTTPS host, identity and source address against the selected phone and PC node IDs in Tailscale status. Identity lookups are cached for up to 15 seconds. A change to the DNS name or addresses may require restarting setup. The loopback interface is trusted. Never forward the PC dashboard, pairing listener, agent API or Wi-Fi viewer through Serve. Do not enable Funnel.
 
 ## v0.30 · Review AI output and approve Pi from a phone
 
