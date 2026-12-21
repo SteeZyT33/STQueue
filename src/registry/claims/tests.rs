@@ -199,7 +199,9 @@ fn independent_connections_racing_for_one_attempt() {
 
 fn incident_view(h: &Hub, shared: bool, other_job: bool, t: i64) -> Value {
     let mut inbox = json!({"stale":false,"items":[],"incidents":[{"id":"INC-demo","repo":R,
-        "shared":shared,"jobs":3,"prs":3,"members":[1,2,3]}]});
+        "shared":shared,"jobs":3,"prs":3,"members":[1,2,3],
+        "history":[{"job_id":1,"end":40},{"job_id":2,"end":10},{"job_id":3,"end":60}],
+        "resolutions":{"pairs":[{"status":"candidate","passed":{"end":35}},{"status":"verified","passed":{"end":30},"kind":"test"}]}}]});
     let mut failures = vec![];
     for n in 1..=3 {
         let run = n + 21;
@@ -227,6 +229,20 @@ fn other(op: &str, run: u64) -> Request {
     r
 }
 
+#[test]
+fn only_a_single_job_owner_gets_earlier_reviewed_evidence() {
+    let c = db();
+    let h = Hub::default();
+    let view = incident_view(&h, false, true, T);
+    assert!(view["items"][0]["investigation"]["incident"]["has_prior_fix"] == true);
+    assert!(!view["items"][0]["investigation"]
+        .to_string()
+        .contains("passed"));
+    let mine = send(&c, &h, request("claim", "dev1", "a", 1), T);
+    assert_eq!(mine["brief"]["prior_fix"]["kind"], "test");
+    assert!(send(&c, &h, other("claim", 23), T)["brief"]["prior_fix"].is_null());
+    assert!(send(&c, &h, other("claim", 24), T)["brief"]["prior_fix"].is_null());
+}
 #[test]
 fn cross_pr_owner_is_visible_and_only_anchor_controls_the_lease() {
     let c = db();

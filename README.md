@@ -12,6 +12,7 @@ _The Details view with simulated job and resource data. The examples use fiction
 
 - **A PR is waiting.** Match its requested labels to idle runners. In **Manage runners → Health**, check whether GitHub and the host agree about the local service.
 - **A build failed overnight.** Open **Inbox** to inspect related errors. For a time window, open **Details → Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
+- **Has this failed before?** [Resolution history](GUIDE.md#v037--resolution-history) links failed and passing jobs to the changes between them. Verify a fix locally to include that evidence in future agent investigations.
 - **Several PRs are failing together.** Open [Inbox → Incidents](GUIDE.md#v036--incidents) to compare seven days of evidence, see who owns the investigation and follow each failure back to its job.
 - **The same test fails on several PRs.** Preview a diagnosis in **Inbox → PR reports**. For private repositories you can opt into one automatic comment per PR with job links, related failures and source evidence where available.
 - **You want a second opinion.** [Optional local models](GUIDE.md#v028--explain-a-failed-job-locally) explain failures automatically with 9B. Choose **Dig deeper · 27B** when the runner pool is idle. Open [AI Inspector](GUIDE.md#v029--audit-local-reviews) on the PC to check the evidence, prompt, host load and answer, or authorize an optional Pi investigation.

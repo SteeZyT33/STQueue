@@ -18,7 +18,29 @@ pub(super) fn index(inbox: &mut Value) -> BTreeMap<(String, u64), Value> {
             .remove("members")
             .unwrap_or_default();
         for job in items(&members).filter_map(Value::as_u64) {
-            membership.insert((text(incident, "repo").to_owned(), job), meta.clone());
+            let mut details = meta.clone();
+            // Evidence belongs to the exact failing case. Never offer its own
+            // future recovery as a precedent, even on historical replays.
+            let end = items(&incident["history"])
+                .find(|j| number(j, "job_id") == job)
+                .map_or(0, |j| number(j, "end"));
+            let past = items(&incident["resolutions"]["pairs"])
+                .filter(|p| {
+                    p["status"] == "verified"
+                        && number(&p["passed"], "end") > 0
+                        && number(&p["passed"], "end") < end
+                })
+                .min_by_key(|p| {
+                    (
+                        p["returned"] == true,
+                        std::cmp::Reverse(number(&p["passed"], "end")),
+                    )
+                });
+            if let Some(pair) = past {
+                details["prior_fix"] = pair.clone();
+                details["has_prior_fix"] = true.into();
+            }
+            membership.insert((text(incident, "repo").to_owned(), job), details);
         }
     }
     membership

@@ -4,11 +4,26 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## v0.37 · Resolution history
+
+Open [Inbox → Incidents](http://127.0.0.1:47871/attention#view=incidents) and choose **To review**. The two short revisions open the failed and passing jobs. **Compare changes** opens their GitHub comparison, which can include multiple commits. Check that the failing behavior was exercised again and that the relevant change explains the pass.
+
+- **Passed after a change** means a later job passed on a different revision. A skipped test, an unrelated commit or an environment change could explain the result.
+- **Passed on the same SHA** records a recovery without attributing it to a commit. It does not establish flakiness.
+- **Verified** means a local operator reviewed the pair and chose a fix category. Use **Review fix** on the collector to confirm, or **Undo review** to withdraw it. The next scan updates the view. Both actions recheck the displayed job IDs and full revisions against SQLite. A late import can invalidate a pair. The paired viewer is read-only for these reviews. The local API trusts processes on the collector PC.
+- **Returned** warns that the same symptom showed up again on this PR or branch. Always check whether a past fix applies to the current revision.
+
+The collector looks up to seven days ahead of each recorded failure for a matching completed job that started after the failure ended. It requires the same repository, workflow and job names, event, branch, base, PR number where applicable, pool and hosting. Local infrastructure errors must match the runner. Only pull requests with known IDs and pushes without PRs qualify. Cancelled and skipped jobs are ignored. Intervening failures, incomplete evidence and overlapping passes can leave a job unmatched.
+
+Incident counts cover seven days. Resolution evidence can reach back through the retained audit ledger (up to 90 days or 20,000 jobs). A first recurrence can retrieve an older review. The view shows up to eight recent pairs per category and reports totals before truncation. Reviews are local to this collector, expire after 90 days and require both jobs to remain available. No raw log or review text is saved with the decision.
+
+`stq agent incidents --json` includes `resolutions` per incident. `prior_matches` counts recent failures with an earlier changed-revision pass for that symptom. This is a retrospective estimate of possible reuse. It does not measure confirmed fixes, prevented investigations or token savings.
+
 ## v0.36 · Incidents
 
 Open [Inbox → Incidents](http://127.0.0.1:47871/attention#view=incidents) or run `stq agent incidents --json` on the collector. Choose a group to see its evidence, seven daily counts from oldest to newest, current owners and links to the latest 20 failed jobs. Select **View** to inspect an active run. Paired viewers can review the same information. The previous 24-hour Inbox rules still determine which runs can be claimed.
 
-The collector groups at least two matching jobs from the last seven days. It compares repository, workflow, job, hosting and pool. Local infrastructure errors also require the same runner. A local SQLite table keeps each identity and the first and latest observations, expiring after 90 days without another matching group. The timeline is rebuilt from existing audit records. Session-only history, partial scans and retention limits can reduce coverage. Up to 64 groups appear, newest first with active rows promoted. Counts include superseded attempts. Only current runs can carry an investigation. **History** means there is no linked current run. It does not certify a fix.
+The collector groups at least two matching failures from the last seven days. From v0.37 a single recent failure also appears when the collector has a matching recovery. It compares repository, workflow, job, hosting and pool. Local infrastructure errors also require the same runner. A local SQLite table keeps each identity and the first and latest observations, expiring after 90 days without another matching group. The timeline is rebuilt from existing audit records. Session-only history, partial scans and retention limits can reduce coverage. Up to 64 groups appear, newest first with active rows promoted. Counts include superseded attempts. Only current runs can carry an investigation. **History** means there is no linked current run. It does not certify a fix.
 
 - **Shared investigation.** A single failed job can share an owner for a high-confidence provider limit, disk error, Windows privilege issue, PowerShell policy or Docker availability error. Named pytest failures additionally require one recorded failing case and a matching specific signal for a fixture source mismatch, socket length or dependent database objects. Confirm the cause on each revision.
 - **Compare separately.** A test name alone, an older test record without a count, and runs with multiple failed jobs retain separate ownership. Unknown failures stay in their individual runs.

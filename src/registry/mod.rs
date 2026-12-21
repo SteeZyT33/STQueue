@@ -30,7 +30,7 @@ stq agent drift [--agent ID_OR_KEY] [--json]    Review access changes
 stq agent preflight --help    Check a proposed access policy before launch
 stq agent enroll ID --repo OWNER/REPO --node MACHINE --provider NAME --location local|remote|cloud
 stq agent cases [--json]          Current failed runs and investigation owners
-stq agent incidents [--json]      Recurring failures and active investigations
+stq agent incidents [--json]      Incident history and reviewed fixes
 stq agent ci ID enable|disable    Allow compact case summaries and ownership for the enrolled repo
 stq agent revoke ID
 
@@ -377,18 +377,18 @@ pub(crate) fn cli(args: &[String]) -> Result<(), String> {
                     "persistent":inbox["incident_history_persistent"],"limited":inbox["incidents_limited"],"incidents":rows})
                 );
             } else {
-                println!("{} recurring incidents · past 7 days", rows.len());
+                println!("{} incidents · past 7 days", rows.len());
                 for r in rows {
                     let label = |k: &str| safe(r[k].as_str().unwrap_or_default());
                     println!(
-                        "{} · {} · {} / {} · {} jobs · {} PRs · {}",
+                        "{} · {} · {} / {} · {} jobs · {} PRs · {} · {} verified / {} candidates / {} same SHA",
                         label("id"),
                         label("repo"),
                         label("title"),
                         label("job"),
                         r["jobs"],
                         r["prs"],
-                        label("state")
+                        label("state"),r["resolutions"]["verified"],r["resolutions"]["candidates"],r["resolutions"]["retries"]
                     );
                 }
             }

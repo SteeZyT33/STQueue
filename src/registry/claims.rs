@@ -216,7 +216,11 @@ impl Hub {
                     .collect();
                 if brief["job_count"] == 1 {
                     if let Some(incident) = matches.values().next() {
-                        brief["incident"] = (*incident).clone();
+                        let mut meta = (*incident).clone();
+                        if let Some(pair) = meta.as_object_mut().unwrap().remove("prior_fix") {
+                            brief["prior_fix"] = pair;
+                        }
+                        brief["incident"] = meta;
                     }
                 } else if !matches.is_empty() {
                     // Display mixed runs on the timeline, without sharing their lease.

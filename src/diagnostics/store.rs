@@ -86,7 +86,12 @@ pub(crate) fn carry_forward(source: &Path, destination: &Path, repos: &[String])
     )?;
     let tx = target.db.transaction()?;
     let has_incidents:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name='ci_incidents')",[],|r|r.get(0))?;
+    let has_reviews:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name='ci_reviews')",[],|r|r.get(0))?;
     for repo in repos {
+        if has_reviews {
+            tx.execute("INSERT OR IGNORE INTO main.ci_reviews(repo,incident,failed,passed,before_sha,after_sha,kind,reviewed)
+                SELECT repo,incident,failed,passed,before_sha,after_sha,kind,reviewed FROM previous.ci_reviews WHERE repo=?1",[repo])?;
+        }
         if has_incidents {
             tx.execute("INSERT OR IGNORE INTO main.ci_incidents(repo,pattern,id,first_seen,last_seen)
                 SELECT repo,pattern,id,first_seen,last_seen FROM previous.ci_incidents WHERE repo=?1",[repo])?;
@@ -116,6 +121,7 @@ impl Store {
             details TEXT NOT NULL, finding TEXT, tries INTEGER DEFAULT 0, checked INTEGER DEFAULT 0,
             PRIMARY KEY(repo,job));
           CREATE INDEX IF NOT EXISTS recent_jobs ON jobs(ended DESC);
+          CREATE INDEX IF NOT EXISTS ci_branch_jobs ON jobs(repo,json_extract(details,'$.branch'),ended);
           CREATE INDEX IF NOT EXISTS job_attempt ON jobs(repo,run,attempt,failed);
           CREATE INDEX IF NOT EXISTS recent_attempts ON attempts(ended DESC);",
         )?;
@@ -304,17 +310,19 @@ impl Store {
             params![serde_json::to_string(f).unwrap(),t,retry,repo,id])?;
         Ok(())
     }
-    fn incidents(&self, t: i64) -> Result<Vec<Value>> {
-        let mut q = self.db.prepare(&format!(
-            "{FAILURE_SELECT}
+}
+pub(super) fn read_incidents(db: &Connection, repos: &[String], t: i64) -> Result<Vec<Value>> {
+    let mut q = db.prepare(&format!(
+        "{FAILURE_SELECT}
           WHERE j.failed=1 AND j.finding IS NOT NULL AND j.ended BETWEEN ? AND ?"
-        ))?;
-        let mut failures = q
-            .query_map([t - super::incidents::WEEK, t], failure_row)?
-            .collect::<Result<Vec<_>>>()?;
-        failures.retain(|f| self.repos.iter().any(|repo| repo == f.field("repo")));
-        super::incidents::build(&self.db, &failures, t)
-    }
+    ))?;
+    let mut failures = q
+        .query_map([t - super::resolutions::WINDOW, t], failure_row)?
+        .collect::<Result<Vec<_>>>()?;
+    failures.retain(|f| repos.iter().any(|repo| repo == f.field("repo")));
+    super::incidents::build(db, &failures, t)
+}
+impl Store {
     pub fn snapshot(&self) -> Result<(Report, Vec<Value>)> {
         let mut q = self.db.prepare(&format!(
             "{FAILURE_SELECT} WHERE j.rowid IN (SELECT item FROM
@@ -378,7 +386,7 @@ impl Store {
             Report {
                 catchup: self.catchup.clone(),
                 usage: self.usage.clone(),
-                incidents: self.incidents(now())?,
+                incidents: read_incidents(&self.db, &self.repos, now())?,
                 failures: cases,
                 jobs,
                 runs,

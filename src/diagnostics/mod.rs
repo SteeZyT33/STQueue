@@ -1,6 +1,7 @@
 mod classify;
 mod doctor;
 pub(crate) mod incidents;
+pub(crate) mod resolutions;
 mod store;
 pub use store::history;
 pub(crate) use store::{carry_forward, replay_failures};

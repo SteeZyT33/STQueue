@@ -53,6 +53,12 @@ def pick(record, names):
 
 def brief_view(brief):
     data = pick(brief, "repo run_id attempt pr sha fresh job_count same_test")
+    pair = brief.get("prior_fix")
+    if isinstance(pair, dict) and pair.get("status") == "verified":
+        prior = pick(pair, "status pr kind reviewed returned")
+        for side in ("failed", "passed"):
+            prior[side] = pick(pair[side], "run_id job_id attempt sha end")
+        data["prior_fix"] = prior
     data["jobs"] = []
     for job in brief["jobs"][:8]:
         view = pick(job, "job_id route hosting finding confidence test signals check previous_green "

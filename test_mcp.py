@@ -67,6 +67,8 @@ class Coordination(unittest.TestCase):
         self.lease = who
         self.case["owner"] = dict(agent=who[0], expires=9988)
         brief = {**self.case, "jobs": [dict(job_id=99, test="test_x.py::test_one", raw=SECRET)]}
+        brief["prior_fix"] = dict(kind="test", status="verified", raw=SECRET, returned=True,
+                                  failed=dict(sha="a"*40, raw=SECRET), passed=dict(sha=SHA, raw=SECRET))
         return dict(state="mine", expires=9988, brief=brief, token=SECRET)
 
     def locate(self, job):
@@ -93,6 +95,8 @@ class Coordination(unittest.TestCase):
         first = self.a.call("claim", *key)
         self.assertNotIn(SECRET, json.dumps(first))
         self.assertEqual(first["brief"]["same_test"][0]["pr"], 6)
+        self.assertEqual(first["brief"]["prior_fix"]["passed"]["sha"], SHA)
+        self.assertTrue(first["brief"]["prior_fix"]["returned"])
         self.assertEqual(self.b.call("list", REPO)["cases"][0]["owner"]["agent"], "codex")
         self.assertEqual(self.b.call("claim", *key)["state"], "owned")
         self.assertEqual(self.b.call("release", *key[:3])["state"], "not_owner")

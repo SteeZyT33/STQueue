@@ -144,3 +144,41 @@
  .inc-line,.inc-event{font-size:12px}
  .na-list .inc-item.na-item{padding:15px}
 }
+
+
+/* Keep the two jobs adjacent and the reviewed status separate from their CI results. */
+.inc-memory{margin:16px 0;padding:14px;border:1px solid #294841;border-radius:10px;background:#0d1c1c}
+.inc-detail .inc-memory h3{margin:0 0 3px}
+.inc-pair{margin-top:10px;padding-top:10px;border-top:1px solid #29423e}
+.inc-links,.inc-arrows,.inc-step{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:12px/1.5 var(--mono)}
+.inc-links{gap:6px 13px}
+.inc-links a,.inc-step a{color:#88d6ff;text-decoration:none;padding:6px 0}
+.inc-links a:hover,.inc-step a:hover{text-decoration:underline}
+.inc-note,.inc-returned{font-size:13px;line-height:1.45;color:#a8bcb9;margin-top:7px}
+.inc-returned{color:#f6bf65}
+.inc-step time{color:#aec3c1;margin-left:auto}
+.inc-step span{min-width:6ch}
+.inc-step .Failed{color:#ff9292}
+.inc-step .Passed,.inc-label.verified{color:var(--mint)}
+.inc-label{color:#cbdbda;font:600 12px/1.4 var(--mono)}
+.inc-label.candidate{color:#f1ca84}
+.inc-arrows{margin-left:auto;gap:8px;color:var(--dim)}
+.inc-links button,.inc-review select{cursor:pointer;padding:7px 11px;font:600 12px/1.4 var(--mono);border-radius:6px;background:#162625;color:#d3e7e3;border:1px solid #36514b}
+.inc-links button:hover{border-color:var(--mint)}
+.inc-links .inc-review-btn,.inc-links .inc-action{margin-left:auto;color:#6af1bc;background:#14332a}
+.inc-arrows button{font-size:19px;line-height:1;padding:6px 11px}
+.inc-review{padding:22px;max-width:min(440px,92vw);background:#101c1c;border:1px solid #39695c;border-radius:12px;color:#e0f1ec;font:15px/1.5 system-ui}
+.inc-review::backdrop{background:#020707b8}
+.inc-review h2{font-size:21px;margin:0}
+.inc-review p{color:#b2cbc6;margin:12px 0;overflow-wrap:anywhere}
+.inc-review select{width:100%;font-size:15px}
+.inc-review button:disabled{opacity:.48;cursor:default}
+@media(max-width:730px){
+ .inc-memory{padding:11px}
+ .inc-memory .inc-links,.inc-memory .inc-step{gap:5px 9px}
+ .inc-memory .inc-arrows{margin-left:0;width:100%;justify-content:space-between}
+ .inc-links button{min-height:40px}
+ .inc-memory .inc-arrows button{min-width:44px}
+ .inc-step time{font-size:11px}
+ .inc-links a,.inc-step a{padding:10px 0}
+}

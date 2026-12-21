@@ -5,7 +5,7 @@ window.Attention=(()=>{
  const now=()=>Math.floor(Date.now()/1000), storageKey="stq.needs.snooze.1";
  let drilling=false,incidentId="";
  let filter="all", selected="", scope="", last="", saved={};
- function reset(){incidentId="";drilling=false;filter="all";selected="";scope="";last=""}
+ function reset(){currentPair="";outcome="all";incidentId="";drilling=false;filter="all";selected="";scope="";last=""}
  function read(){
    try{const s=JSON.parse(localStorage.getItem(storageKey)||"{}");if(s&&typeof s==="object")saved=s}catch{}
    for(const [id,ts] of Object.entries(saved))if(!(ts>now()&&ts<=now()+3605))delete saved[id];
@@ -38,7 +38,7 @@ window.Attention=(()=>{
    const b=el("button",cls,...kids);b.type="button";b.onclick=action;return b;
  }
  function link(url,title,cls=""){
-   if(!url||!/^https:\/\/github\.com\/[a-z0-9_.-]+\/[a-z0-9_.-]+\/(?:pull\/\d+|actions\/runs\/\d+\/(?:job|attempts)\/\d+)$/i.test(url))return null;
+   if(!url||!/^https:\/\/github\.com\/[a-z0-9_.-]+\/[a-z0-9_.-]+\/(?:pull\/\d+|compare\/[a-f0-9]{40,64}\.{3}[a-f0-9]{40,64}|actions\/runs\/\d+\/(?:job|attempts)\/\d+)$/i.test(url))return null;
    const a=el("a",cls,title+" ↗"); a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;
  }
  const context=i=>i.pr?"#"+i.pr:i.branch||i.runner_display||i.runner||"Host";
@@ -147,6 +147,72 @@ window.Attention=(()=>{
  }
  const joinIncident=(...parts)=>parts.filter(Boolean).join(" · ");
  const incidentText=r=>r.id+" · "+(r.shared?"Shared investigation":"Compare separately");
+ const fixKinds={code:"Code",test:"Test or fixture",workflow:"CI configuration",runner:"Runner environment"};
+ const pairKey=(r,p)=>[r.id,p.failed.job_id,p.passed.job_id].join("-");
+ let currentPair="",outcome="all";
+ function reviewPair(r,p){
+   const undo=p.status==="verified",d=el("dialog","inc-review");
+   d.setAttribute("aria-label",undo?"Undo verification":"Review a possible fix");
+   const select=el("select","");select.setAttribute("aria-label","What fixed this job?");
+   select.append(new Option("Choose the type of fix",""),...Object.entries(fixKinds).map(([k,v])=>new Option(v,k)));
+   const cancel=button("",()=>d.close(),"Cancel");
+   const message=el("p","");message.setAttribute("role","status");
+   const save=button("inc-action",async()=>{
+     save.disabled=true;cancel.disabled=true;select.disabled=true;
+     const body={repo:r.repo,incident:r.id,failed:p.failed.job_id,passed:p.passed.job_id,
+       from:p.failed.sha,to:p.passed.sha,kind:undo?"undo":select.value,previous:p.reviewed};
+     try{
+       const res=await fetch("/api/resolution",{method:"POST",headers:{"Content-Type":"application/json","X-STQueue":"resolution"},
+           body:JSON.stringify(body),signal:AbortSignal.timeout(5000)});
+       if(!res.ok||!(await res.json()).saved)throw Error();
+       message.textContent="Saved on this collector. History updates on the next scan.";
+       save.remove();select.remove();cancel.textContent="Done";
+     }catch{
+       message.textContent="Could not confirm the change. Refresh and check the job pair before retrying.";
+       save.remove();cancel.textContent="Close";
+     }finally{cancel.disabled=false}
+   },undo?"Undo verification":"Verify fix");
+   save.disabled=!undo;
+   select.onchange=()=>{save.disabled=!select.value};
+   d.append(el("h2","",undo?"Undo verification?":"What fixed this job?"),
+      el("p","inc-mono",joinIncident(r.repo,p.pr?"#"+p.pr:"Push",r.job)),
+      el("strong","",p.failed.sha.slice(0,8)+" → "+p.passed.sha.slice(0,8)),
+      el("p","",undo?"This removes the reviewed fix from future agent briefs. Both jobs stay in history.":"Verify only if you reviewed the changes and both jobs. Agents may use this pair as evidence when the failure returns."));
+   if(!undo)d.append(select);
+   d.append(message,el("div","inc-links",cancel,save));d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+ }
+ function resolutions(r,canReview){
+   const history=r.resolutions;
+   if(!history?.pairs?.length)return null;
+   const h=outcome==="all"?history:{...history,pairs:history.pairs.filter(p=>p.status===outcome),
+      total:outcome==="verified"?history.verified:history.candidates};
+   const base="https://github.com/"+r.repo;
+   const box=el("div","inc-memory",el("h3","","Resolution history"),
+     el("div","inc-mono",joinIncident(h.verified?h.verified+" verified":"",h.candidates?h.candidates+" to review":"",
+       h.retries?h.retries+" same SHA":"",h.total>h.pairs.length?"Showing "+h.pairs.length+" of "+h.total:"")));
+   const card=el("div","inc-pair");box.append(card);
+   let i=Math.max(0,h.pairs.findIndex(p=>pairKey(r,p)===currentPair));
+   const draw=()=>{
+     const p=h.pairs[i],retry=p.status==="retry",verified=p.status==="verified";
+     const label=retry?"Passed on the same SHA":verified?"Verified · "+fixKinds[p.kind]:"Passed after a change";
+     const nav=el("div","inc-links",el("span","inc-label "+p.status,label));
+     if(h.pairs.length>1){
+       const turn=step=>{i=(i+step+h.pairs.length)%h.pairs.length;currentPair=pairKey(r,h.pairs[i]);draw();card.querySelector(step>0?".inc-next":".inc-prev").focus({preventScroll:true})};
+       const prev=button("inc-prev",()=>turn(-1),"‹"),next=button("inc-next",()=>turn(1),"›");
+       prev.setAttribute("aria-label","Previous job pair");next.setAttribute("aria-label","Next job pair");
+       nav.append(el("div","inc-arrows",prev,el("span","",String(i+1)+" / "+h.pairs.length),next));
+     }
+     const step=(v,side)=>el("div","inc-step",el("span",side,side),
+        link(base+"/actions/runs/"+v.run_id+"/job/"+v.job_id,v.sha.slice(0,8)),el("time","",clock(v.end)));
+     const links=el("div","inc-links",p.pr?link(base+"/pull/"+p.pr,"#"+p.pr):null);
+     if(!retry)links.append(link(base+"/compare/"+p.failed.sha+"..."+p.passed.sha,"Compare changes"));
+     if(!retry&&canReview)links.append(button("inc-review-btn",()=>reviewPair(r,p),verified?"Undo review":"Review fix"));
+     const detail=retry?"No revision change. Check for a transient failure.":verified?"Verified locally "+clock(p.reviewed):"A passing job alone cannot establish the cause.";
+     card.replaceChildren(nav,step(p.failed,"Failed"),step(p.passed,"Passed"),links,el("div","inc-note",detail));
+     if(p.returned)card.append(el("div","inc-returned","This symptom returned on the same PR or branch."));
+   };
+   draw();return box;
+ }
  function incidents(root,series,data,opt,compact,refresh,show){
    const col=el("div","na-list"),grid=el("div","na-grid inc-grid",col);
    const offline=data.stale||!data.investigations?.available;
@@ -158,10 +224,15 @@ window.Attention=(()=>{
    if(offline)root.append(el("p","na-info","Ownership is unconfirmed. Refresh the collector before investigating."));
    if(data.incident_history_persistent===false)root.append(el("p","na-info","History is available for this session only."));
    if(!series.length){
-     root.append(el("div","na-empty",el("h2","","No recurring failures in this view"),el("p","","The last seven days of recorded jobs need at least two matching failures. Individual failures stay in Recovery.")));
+     root.append(el("div","na-empty",el("h2","","No incidents in this view"),el("p","","Incidents appear after a repeat failure or a matching pass. Other failures stay in Recovery.")));
      return;
    }
    root.append(el("div","inc-strip",el("strong","",live+" active"),el("span","",total+" matched failures"),el("span","","Last 7 days")));
+   if(outcome!=="all")series=series.filter(r=>r.resolutions?.pairs?.some(p=>p.status===outcome));
+   if(!series.length){
+     root.append(el("div","na-empty",el("h2","","No matching reviews"),button("fq-back",()=>{outcome="all";refresh()},"Show all incidents")));
+     return;
+   }
    const chosen=series.find(r=>r.id===incidentId)||(!compact?series[0]:null);
    function pick(id){
       incidentId=id;refresh();
@@ -171,11 +242,12 @@ window.Attention=(()=>{
    if(!compact||!chosen)for(const r of series){
      const title=r.test?.split("::").at(-1)||r.title;
      const meta=joinIncident(r.workflow,r.job);
-     const size=joinIncident(r.jobs+" failures",r.prs?r.prs+" PR"+(r.prs===1?"":"s"):"",clock(r.last));
+     const size=joinIncident(r.jobs+(r.jobs===1?" failure":" failures"),r.prs?r.prs+" PR"+(r.prs===1?"":"s"):"",clock(r.last));
      const b=button("na-item inc-item "+r.state,()=>pick(r.id),
         el("span","inc-line",el("span","inc-status",status(r)),
           el("span","inc-owner",offline?"":names(r)),spark(r)),
         el("strong","",title),el("span","inc-mono",meta),
+        outcome!=="candidate"&&r.resolutions?.verified?el("span","inc-label verified",r.resolutions.verified+" verified"):r.resolutions?.candidates?el("span","inc-label candidate",r.resolutions.candidates+" to review"):null,
         el("span","inc-line",el("span","",size),el("span","",!opt.repo&&data.repos.length>1?r.repo:"")));
      b.dataset.key=r.id;b.setAttribute("aria-pressed",String(r===chosen));col.append(b);
    }
@@ -191,6 +263,8 @@ window.Attention=(()=>{
      const proof=el("div","inc-proof",el("h3","","Why these match"),
        el("p","",joinIncident(r.hosting,r.pool,r.signal)),r.test&&el("code","",r.test),
        el("p","",r.shared?"A shared investigation covers runs with one failed job. Verify each revision before applying a fix.":"Related symptoms only. Check each run separately before deciding on a common fix."));
+     const memory=resolutions(r,!opt.phone&&!data.stale&&data.incident_history_persistent===true);
+     if(memory)p.append(memory);
      p.append(proof);
      if(r.active.length){
        p.append(el("h3","","Current runs"));
@@ -201,7 +275,7 @@ window.Attention=(()=>{
           b.dataset.key=r.id+a.run_id;p.append(b);
        }
        p.append(el("div","na-next",el("h3","","Next check"),el("p","",r.check)));
-     }else p.append(el("p","inc-hint","No linked run in the current Inbox. A fix has not been verified."));
+     }else p.append(el("p","inc-hint","No linked run in the current Inbox."));
      p.append(el("h3","","Failure history"),el("div","inc-mono",joinIncident("First seen "+clock(r.since),r.superseded?r.superseded+" superseded":"",r.jobs>r.history.length?"Latest "+r.history.length:"")));
      for(const j of r.history){
        const base="https://github.com/"+r.repo;
@@ -231,14 +305,14 @@ window.Attention=(()=>{
      selected=group?.rows[0].id||"";
      drilling=false;
    }
-   const signature=JSON.stringify([items,series,incidentId,data.incidents_limited,data.incident_history_persistent,data.investigations?.available,data.stale,data.repos,data.notes,data.busy,data.waiting,data.linked_agents,data.reporting,data.checked,phone,compact,repo,selected,drilling,filter,saved]);
+   const signature=JSON.stringify([items,series,incidentId,outcome,data.incidents_limited,data.incident_history_persistent,data.investigations?.available,data.stale,data.repos,data.notes,data.busy,data.waiting,data.linked_agents,data.reporting,data.checked,phone,compact,repo,selected,drilling,filter,saved]);
    if(signature===last&&target.querySelector(".na-root")){
      for(const e of target.querySelectorAll("[data-na-time]"))e.textContent=age(+e.dataset.naTime);
      return;
    }
    const redraw=()=>{last="";if(opt.onChange)opt.onChange();else mount(target,data,opt)};
    const root=el("div","na-root"+(phone?" na-mobile":""));
-   const summary=filter==="incidents"?series.length+" recurring":rows.length+(rows.length===1?" item":" items")+" in "+groups.length+(groups.length===1?" group":" groups");
+   const summary=filter==="incidents"?series.length+" incident"+(series.length===1?"":"s"):rows.length+(rows.length===1?" item":" items")+" in "+groups.length+(groups.length===1?" group":" groups");
    const title=el("div","na-head",el("h1","","Review inbox"),el("span","fq-mono",summary));
    if(phone)title.append(button("na-back",opt.back,"Home →"));
    const sub=el("div","na-status");
@@ -251,6 +325,14 @@ window.Attention=(()=>{
    if(!phone&&window.PrHandoff?.settings&&data.reporting){
      const count=(data.reporting.enabled||[]).filter(p=>!repo||p.repo===repo).length;
      sub.append(button("prh-auto",()=>PrHandoff.settings(data,repo),"PR reports · "+(data.reporting.error?"Check status":count?repo?"On":count+" on":"Off")));
+   }
+   if(filter==="incidents"&&series.length){
+     const select=el("select","");select.setAttribute("aria-label","Resolution history");
+     const count=k=>series.reduce((n,r)=>n+(r.resolutions?.[k]||0),0);
+     select.append(new Option("All incidents","all"),new Option("To review · "+count("candidates"),"candidate"),
+       new Option("Verified · "+count("verified"),"verified"));
+     select.value=outcome;select.onchange=()=>{outcome=select.value;incidentId="";currentPair="";redraw()};
+     sub.append(select);
    }
    root.append(title);
    if(sub.childElementCount)root.append(sub);
@@ -289,7 +371,7 @@ window.Attention=(()=>{
        const panel=many&&!drilling?Focus.groupDetail(group,id=>show(id,true)):
          detail(group.rows.find(i=>i.id===selected),opt,redraw,data.reporting);
        const related=group.rows.find(i=>i.id===selected)?.investigation?.incident;
-       if(related&&(!many||drilling))panel.prepend(button("fq-back",()=>{filter="incidents";incidentId=related.id;redraw()},"View incident →"));
+       if(related&&(!many||drilling))panel.prepend(button("fq-back",()=>{outcome="all";filter="incidents";incidentId=related.id;redraw()},"View incident →"));
        if(many&&drilling)panel.prepend(button("fq-back",()=>show(group.rows[0].id,false),"‹ Back to group"));
        else if(compact)panel.prepend(button("fq-back",()=>show("",false),"‹ All groups"));
        if(compact)list.remove();

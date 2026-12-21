@@ -9,6 +9,7 @@ pub(super) const WEEK: i64 = 7 * 86400;
 pub(crate) const MAX_SERIES: usize = 64;
 
 pub(super) fn init(db: &Connection) -> Result<()> {
+    super::resolutions::init(db)?;
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS ci_incidents(
       repo TEXT NOT NULL, pattern TEXT NOT NULL,
@@ -142,7 +143,7 @@ pub(super) fn build(db: &Connection, failures: &[Failure], t: i64) -> Result<Vec
     let mut groups: BTreeMap<Pattern<'_>, Vec<&Failure>> = BTreeMap::new();
     for f in failures {
         let end = f.info["end"].as_i64().unwrap_or_default();
-        if !(t - WEEK..=t).contains(&end)
+        if !(t - super::resolutions::WINDOW..=t).contains(&end)
             || ["run_id", "id", "attempt"]
                 .iter()
                 .any(|k| f.info[k].as_u64().unwrap_or_default() == 0)
@@ -154,31 +155,45 @@ pub(super) fn build(db: &Connection, failures: &[Failure], t: i64) -> Result<Vec
         }
     }
     let mut series = vec![];
-    let tx = db.unchecked_transaction()?;
+    let transaction = db
+        .is_autocommit()
+        .then(|| db.unchecked_transaction())
+        .transpose()?;
+    let tx = db;
+    tx.execute(
+        "DELETE FROM ci_reviews WHERE reviewed < ?",
+        [t - super::resolutions::WINDOW],
+    )?;
     tx.execute(
         "DELETE FROM ci_incidents WHERE last_seen < ?",
         [t - 90 * 86400],
     )?;
     for (p, mut rows) in groups {
-        if rows.len() < 2 {
-            continue;
-        }
         rows.sort_by_key(|f| std::cmp::Reverse((f.info["end"].as_i64(), f.info["id"].as_u64())));
         let last = rows[0].info["end"].as_i64().unwrap();
-        let first = rows.last().unwrap().info["end"].as_i64().unwrap();
+        if last < t - WEEK {
+            continue;
+        }
+        let earliest = rows.last().unwrap().info["end"].as_i64().unwrap();
         let key = p.key();
         tx.execute(
             "INSERT INTO ci_incidents(repo,pattern,first_seen,last_seen) VALUES(?,?,?,?)
             ON CONFLICT(repo,pattern) DO UPDATE SET first_seen=min(first_seen,excluded.first_seen),
               last_seen=max(last_seen,excluded.last_seen)
               WHERE first_seen>excluded.first_seen OR last_seen<excluded.last_seen",
-            params![p.repo, key, first, last],
+            params![p.repo, key, earliest, last],
         )?;
         let (id, since): (String, i64) = tx.query_row(
             "SELECT id,first_seen FROM ci_incidents WHERE repo=? AND pattern=?",
             params![p.repo, key],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
+        let resolutions = super::resolutions::history(tx, &rows, p.machine, &id, t)?;
+        rows.retain(|f| f.info["end"].as_i64().unwrap() >= t - WEEK);
+        if rows.len() < 2 && resolutions["total"] == 0 {
+            continue;
+        }
+        let first = rows.last().unwrap().info["end"].as_i64().unwrap();
         let mut prs = BTreeSet::new();
         let mut runs = BTreeSet::new();
         let mut history = Vec::new();
@@ -220,11 +235,13 @@ pub(super) fn build(db: &Connection, failures: &[Failure], t: i64) -> Result<Vec
             json!({"id":id,"repo":p.repo,"title":f.diagnosis.title,"workflow":p.workflow,
             "job":p.job,"pool":p.pool,"hosting":p.hosting,"shared":p.shared,
             "test":p.symptom.strip_prefix("pytest:"),"signal":p.signal,"check":check,
-            "since":since,"last":last,"first":first,"jobs":rows.len(),"runs":runs.len(),
+            "resolutions":resolutions,"since":since,"last":last,"first":first,"jobs":rows.len(),"runs":runs.len(),
             "prs":prs.len(),"bins":bins,"superseded":replaced,"history":history,"members":members}),
         );
     }
-    tx.commit()?;
+    if let Some(tx) = transaction {
+        tx.commit()?;
+    }
     series.sort_by_key(|v| std::cmp::Reverse(v["last"].as_i64()));
     Ok(series)
 }
@@ -330,9 +347,26 @@ mod tests {
     fn replay_incidents() {
         let path = std::path::PathBuf::from(std::env::var_os("STQ_INCIDENT_AUDIT").unwrap());
         let t = crate::model::now();
-        let failures = store::replay_failures(&path, t - WEEK, t).unwrap();
+        let failures =
+            store::replay_failures(&path, t - super::super::resolutions::WINDOW, t).unwrap();
         let c = db();
+        c.execute(
+            "ATTACH DATABASE ? AS audit",
+            [format!(
+                "file:{}?mode=ro",
+                path.to_string_lossy().replace('\\', "/")
+            )],
+        )
+        .unwrap();
+        c.execute_batch(
+            "CREATE TABLE jobs AS SELECT repo,job,run,attempt,ended,failed,details FROM audit.jobs;
+            CREATE INDEX ci_branch_jobs ON jobs(repo,json_extract(details,'$.branch'),ended);
+            DETACH DATABASE audit;",
+        )
+        .unwrap();
+        let started = std::time::Instant::now();
         let series = build(&c, &failures, t).unwrap();
+        println!("Incident replay took {:?}", started.elapsed());
         assert_eq!(build(&c, &failures, t).unwrap(), series);
         let mut ids = BTreeSet::new();
         let mut matched = 0;
@@ -340,12 +374,27 @@ mod tests {
         for s in &series {
             assert!(ids.insert(s["id"].as_str().unwrap()));
             matched += s["jobs"].as_u64().unwrap();
+            let r = &s["resolutions"];
+            println!(
+                "{} changed revisions, {} same SHA, {} returned",
+                r["candidates"], r["retries"], r["returned"]
+            );
             println!(
                 "{}: {} jobs / {} PRs, {} superseded, shared={}",
                 s["title"], s["jobs"], s["prs"], s["superseded"], s["shared"]
             );
         }
-        println!("Matched {matched} jobs");
+        let total = |k: &str| {
+            series
+                .iter()
+                .filter_map(|s| s["resolutions"][k].as_u64())
+                .sum::<u64>()
+        };
+        let recent = failures
+            .iter()
+            .filter(|f| f.info["end"].as_i64().is_some_and(|end| end >= t - WEEK))
+            .count();
+        println!("Last week {recent} failed jobs, {matched} matched, {} had a prior changed pass. {} changed pairs, {} retries, {} verified.",total("prior_matches"),total("candidates"),total("retries"),total("verified"));
         assert!(matched <= failures.len() as u64);
     }
 }
