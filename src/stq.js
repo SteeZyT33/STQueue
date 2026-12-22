@@ -52,7 +52,7 @@ function drawChart(id,key,longKey,color,label) {
   const history = period===5?state.series:archive;
   const points=history.filter(s=>s.time>=start&&s.time<=end).map(s=>[s.time,s[period===5?key:longKey]]);
   points.push([end,state.current[key]]);
-  ctx.strokeStyle="#243139";ctx.lineWidth=1;
+  ctx.strokeStyle="#3a2c10";ctx.lineWidth=1;
   ctx.beginPath();
   for(let i=0;i<5;i++){const y=3+(height-6)*i/4;ctx.moveTo(0,y);ctx.lineTo(width,y)}
   for(let i=1;i<8;i++){const x=width*i/8;ctx.moveTo(x,3);ctx.lineTo(x,height-3)}
@@ -93,9 +93,9 @@ function renderMetrics(){
   $("memoryNote").textContent=c.ram_free_mib==null?"No sample":(c.ram_free_mib/1024).toFixed(1)+" GiB free";
   $("diskNote").textContent=(c.disk_free_gib??"—")+" GiB free";
   $("resourceNote").textContent=period===5?"Live · 5s samples":"1 min averages · recorded while open";
-  drawChart("cpuLine","cpu_pct","cpu_avg_pct","#55edaa","CPU");
-  drawChart("memoryLine","ram_used_pct","ram_avg_pct","#7ac7fe","Memory");
-  drawChart("diskLine","disk_busy_pct","disk_avg_pct","#ffbd68","Disk active");
+  drawChart("cpuLine","cpu_pct","cpu_avg_pct","#ffb224","CPU");
+  drawChart("memoryLine","ram_used_pct","ram_avg_pct","#f4efe2","Memory");
+  drawChart("diskLine","disk_busy_pct","disk_avg_pct","#7f9dff","Disk active");
   $("host").replaceChildren(el("span","WSL · "+(host.wsl||"checking")+"   "+(host.wsl_memory||"")),
     el("span","Docker · "+(host.docker||"checking"),host.docker==="active"?"green":"amber"),
     el("span","Disk · R "+(c.read_mib_s??"—")+" / W "+(c.write_mib_s??"—")+" MiB/s"));

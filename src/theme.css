@@ -1,0 +1,52 @@
+/* The terminal look shared by every STQ page and the paired phone.
+   Amber marks what you can act on. Green, yellow and red only report results. */
+@font-face{font-family:"STQ Mono";src:url(/plex-mono-400.woff2) format("woff2");font-weight:400}
+@font-face{font-family:"STQ Mono";src:url(/plex-mono-700.woff2) format("woff2");font-weight:700}
+@font-face{font-family:"STQ Display";src:url(/vt323.woff2) format("woff2")}
+:root{color-scheme:dark;accent-color:#ffb224;--bg:#000;--panel:#000;--raise:#2b2313;--line:#3a2c10;--blue-bar:#13307a;
+  --ink:#f4efe2;--quiet:#b59a62;--amber:#ffb224;--green:#5cf08a;--warn:#ffe27a;--red:#ff6b5e;
+  --warn-bg:#211a05;--bad-bg:#2a0f0c;--bad-line:#7a2f28;
+  --mono:"STQ Mono","Cascadia Mono",Consolas,monospace;--display:"STQ Display","STQ Mono",monospace}
+
+.stq{font-family:var(--mono);color:var(--ink);background:var(--bg)}
+.stq:after{content:"";position:fixed;inset:0;z-index:5;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.09) 0 1px,transparent 1px 3px)}
+.stq ::placeholder{color:var(--quiet);opacity:1}
+.stq :is(h1,.fq-top h2){font:400 clamp(32px,3.4vw,46px)/1.05 var(--display)}
+.stq :is(a,button,select,input,summary,textarea):focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+
+.stq>header{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;height:auto;min-height:48px;padding:0 24px;background:#000;border-bottom:1px solid var(--amber)}
+.stq>header :is(a,button,summary,select){font-family:var(--mono)}
+.stq>header .brand{font:32px/1 var(--display);color:var(--amber)}
+.stq>header .brand span{color:inherit}
+.stq>header .brand img{display:none}
+.stq>header nav{display:flex;flex-wrap:wrap;gap:0;width:auto;height:auto;padding:0;border:0;background:none;align-self:stretch;justify-content:flex-start}
+.stq>header nav a,.stq>header .fq-tools summary{display:flex;align-items:center;height:auto;min-height:48px;padding:0 16px;border:0;font:700 14px/1.3 var(--mono);color:var(--amber);cursor:pointer;white-space:nowrap;text-decoration:none}
+.stq>header :is(nav a,.fq-tools summary):hover{background:var(--raise);color:var(--amber)}
+.stq>header :is(nav a,.fq-tools summary)[aria-current]{background:var(--amber);color:#000}
+.stq>header nav #needCount:not(:empty){margin-left:8px;color:inherit}
+.fq-tools{position:relative;margin:0;padding:0;border:0}
+.fq-tools summary:after{content:"▾";margin-left:8px}
+.fq-tools summary{list-style:none}
+.fq-tools summary::-webkit-details-marker{display:none}
+.fq-tools>div{position:absolute;top:100%;left:0;z-index:6;display:grid;min-width:210px;background:#000;border:1px solid var(--amber)}
+.fq-tools>div>*{min-height:40px;padding:10px 16px;border:0;background:none;color:var(--ink);font:14px/1.4 var(--mono);text-align:left;text-decoration:none;cursor:pointer}
+.fq-tools>div>:is(a,button):hover{background:var(--raise);color:var(--amber)}
+.fq-tools>div>:is(span,time){color:var(--quiet);cursor:default}
+.stq>header :is(select,button){min-height:36px;padding:6px 12px;border:1px solid var(--line);background:#000;color:var(--ink);font-size:13px}
+.stq>header :is(select,button):hover{border-color:var(--amber)}
+.stq>header :is(#needSync,#agentSync,#stamp,#sync){margin-left:auto;font:13px var(--mono);color:var(--quiet)}
+.stq>header #sync.live{color:var(--green)}
+.stq>header #sync.amber{color:var(--warn)}
+.stq>header #sync.red{color:var(--red)}
+.stq>header #repo{margin:0}
+@media(max-width:840px){
+  .stq>header{padding:0 12px;gap:0 8px}
+  .stq>header nav{order:5;width:100%}
+  .stq>header nav a{flex:1;justify-content:center;padding:0 6px;font-size:13px}
+}
+
+/* Every pane gets the blue title bar the Board uses. */
+.stq :is(.cap,.treebar){background:var(--blue-bar);color:var(--ink)}
+.stq :is(.cap,.treebar) :is(.muted,small,#hint,#remoteCount,#legend){color:var(--ink)}
+.stq :is(.cap,.treebar) :is(.red,i:last-child){color:#ff9d92}
+.stq>header .fq-tools button{min-height:40px;padding:10px 16px;border:0;font-size:14px}

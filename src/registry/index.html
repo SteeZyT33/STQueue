@@ -7,10 +7,11 @@
 <script defer src="/handoff.js"></script>
 <script defer src="/preflight.js"></script>
 <script defer src="/agent-audit.js"></script>
-<script defer src="/agents.js"></script></head>
-<body class="registry-page">
+<script defer src="/agents.js"></script><link rel="stylesheet" href="/theme.css"></head>
+<body class="stq registry-page">
 <header><a href="/" class="brand"><img src="/stqueue.png" width="30" height="30" alt="">ST<span>Queue</span></a>
-<nav aria-label="Dashboard"><a href="/">Board</a><a href="/attention">Inbox</a><a aria-current="page" href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></nav>
+<nav aria-label="Dashboard"><a href="/">Board</a><a href="/attention">Inbox</a><a href="/#live">Live board</a><a href="/#details">Details</a></nav>
+<details class="fq-tools"><summary aria-current="page">Agents</summary><div><a aria-current="page" href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></div></details>
 <span id="agentSync" role="status">Connecting</span><button id="agentRefresh">↻ Refresh</button></header>
 <main id="agentScreen">Reading the registry…</main>
 </body></html>

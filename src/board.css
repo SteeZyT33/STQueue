@@ -1,30 +1,12 @@
-@font-face{font-family:"STQ Mono";src:url(/plex-mono-400.woff2) format("woff2");font-weight:400}
-@font-face{font-family:"STQ Mono";src:url(/plex-mono-700.woff2) format("woff2");font-weight:700}
-@font-face{font-family:"STQ Display";src:url(/vt323.woff2) format("woff2")}
-
-/* The board owns the whole page, header included, while it is open. */
-.bd-on{--bg:#000;--panel:#000;--line:#3a2c10;--quiet:#b59a62;--green:#5cf08a;--amber:#ffb224;--red:#ff6b5e;--ink:#f4efe2;--blue-bar:#13307a;--mono:"STQ Mono","Cascadia Mono",Consolas,monospace;color:var(--ink);font-family:var(--mono)}
-.bd-on:after{content:"";position:fixed;inset:0;z-index:5;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.09) 0 1px,transparent 1px 3px)}
-.bd-on>header{background:#000;border-bottom-color:var(--amber);padding-block:0;min-height:48px}
-.bd-on .brand{font:32px/1 "STQ Display",var(--mono);letter-spacing:0;color:var(--amber)}
-.bd-on .brand span{color:inherit}
-.bd-on .brand img{display:none}
-.bd-on .main-tabs{border:0;border-radius:0;padding:0;gap:0;align-self:stretch;background:none}
-.bd-on>header :is(a,button,summary,select){font-family:var(--mono)}
-.bd-on .main-tabs a{display:flex;align-items:center;min-height:48px;padding:0 16px;border-radius:0;color:var(--amber);font-weight:700}
-.bd-on .main-tabs a:hover{background:#2b2313;color:var(--amber)}
-.bd-on .main-tabs a[aria-current]{background:var(--amber);color:#000}
-.bd-on .main-tabs a[aria-current] #needCount{color:inherit}
-.bd-on>header :is(select,button,summary,#repoAdd){border-radius:0;border-color:var(--line);background:#000;color:var(--ink)}
+/* Tokens, fonts and the header live in theme.css. */
 .bd-on>main{width:100%;max-width:none;margin:0}
-.bd-on .alert{margin:0;border-radius:0}
-.bd-on #stqMaintStrip:not([hidden]){margin:0;border-radius:0}
-.bd-on a:focus-visible,.bd-on button:focus-visible,.bd-on select:focus-visible,.bd-on summary:focus-visible,.bd input:focus-visible{outline:2px solid var(--ink);outline-offset:-4px}
+.bd-on .alert{margin:0}
+.bd-on #stqMaintStrip:not([hidden]){margin:0}
 
 .bd{font:15px/1.5 var(--mono)}
 .bd [hidden]{display:none}
 .bd h1,.bd h2,.bd h3,.bd p,.bd dl,.bd dd{margin:0}
-.bd button,.bd input{font:inherit;color:inherit;border-radius:0}
+.bd button,.bd input{font:inherit;color:inherit}
 .bd button{cursor:pointer}
 .bd small{font:inherit;color:var(--quiet);white-space:normal}
 .bd a{color:var(--amber);text-decoration:underline;text-underline-offset:3px}
@@ -35,7 +17,7 @@
 .bd-prompt output{color:var(--red)}
 
 .bd-verdict{padding:22px 24px 20px;border-bottom:1px solid var(--amber)}
-.bd-verdict h1{font:400 clamp(32px,4vw,52px)/1.05 "STQ Display",var(--mono);color:var(--ink);text-wrap:balance}
+.bd-verdict h1{font:400 clamp(32px,4vw,52px)/1.05 var(--display);color:var(--ink);text-wrap:balance}
 .bd-verdict p{margin-top:8px;color:var(--amber);overflow-wrap:anywhere}
 .bd-verdict .bd-hot{margin-top:18px}
 .bd-link{padding:0;border:0;background:none;text-decoration:underline;text-underline-offset:3px}
@@ -70,7 +52,7 @@
 .bd dd{overflow-wrap:anywhere}
 .bd-actions,.bd-actions .handoff{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .bd-actions button,.bd a.bd-btn,.bd-hot{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--amber);background:#000;color:var(--amber);font:700 15px/1.2 var(--mono);text-decoration:none}
-.bd-actions button:hover,.bd a.bd-btn:hover{background:#2b2313;color:var(--amber)}
+.bd-actions button:hover,.bd a.bd-btn:hover{background:var(--raise);color:var(--amber)}
 .bd .bd-hot,.bd .handoff>button:first-child{background:var(--amber);color:#000}
 .bd-actions textarea{background:#000;color:var(--ink);border:1px solid var(--line)}
 
@@ -81,8 +63,8 @@
 .bd-run.late>span{color:var(--red)}
 .bd-run progress,.bd-run small{grid-column:1/-1}
 .bd-more{width:100%;min-height:44px;border:0;background:none;color:var(--amber)}
-.bd progress{height:14px;margin:2px 0;border-radius:0;background:#2b2313;-webkit-mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 11px);mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 11px)}
-.bd progress::-webkit-progress-bar{background:#2b2313}
+.bd progress{height:14px;margin:2px 0;background:var(--raise);-webkit-mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 11px);mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 11px)}
+.bd progress::-webkit-progress-bar{background:var(--raise)}
 .bd progress::-webkit-progress-value{background:var(--amber)}
 .bd progress::-moz-progress-bar{background:var(--amber)}
 .bd .late progress::-webkit-progress-value{background:var(--red)}
@@ -98,7 +80,7 @@
 
 .bd-clear{padding:clamp(28px,7vh,80px) 24px;border-bottom:1px solid var(--amber)}
 .bd-clear>div{max-width:760px;margin-inline:auto}
-.bd-clear h1{font:400 clamp(64px,11vw,150px)/.95 "STQ Display",var(--mono);color:var(--amber)}
+.bd-clear h1{font:400 clamp(64px,11vw,150px)/.95 var(--display);color:var(--amber)}
 .bd-clear h1.bd-glow{text-shadow:0 0 22px #ffb22488}
 .bd-clear p{margin:16px 0 28px;font-size:19px}
 .bd-clear h2{margin-bottom:8px;font:700 15px/1.5 var(--mono);color:var(--amber)}
@@ -109,7 +91,6 @@
   .bd-prompt,.bd-verdict,.bd-clear{padding-inline:16px}
 }
 @media(max-width:480px){
-  .bd-on .main-tabs a{padding:0 10px;font-size:13px}
   .bd dl{grid-template-columns:minmax(0,1fr);gap:0}
   .bd dd{margin-bottom:8px}
   .bd-tape{gap:2px}

@@ -588,6 +588,7 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
         ),
         Some("/style.css") => ("200 OK", "text/css", include_bytes!("style.css")),
         Some("/board.js") => ("200 OK", "text/javascript", include_bytes!("board.js")),
+        Some("/theme.css") => ("200 OK", "text/css", include_bytes!("theme.css")),
         Some("/board.css") => ("200 OK", "text/css", include_bytes!("board.css")),
         Some("/plex-mono-400.woff2") => (
             "200 OK",
