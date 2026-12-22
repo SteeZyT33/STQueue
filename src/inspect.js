@@ -76,7 +76,6 @@ const runInspector=(()=>{
       if(j.diagnosis){
         const d=j.diagnosis, note=node("div",null,"rd-note");
         note.append(node("b",d.title),node("p",d.evidence),node("p",d.next));job.append(note);
-        if(j.ai)window.LocalAI?.attach(job,{...j,repo:rec.repo,run_id:rec.run,attempt:rec.attempt},true);
       }
       if(!j.steps?.length)job.append(node("p",j.step||"No steps recorded","muted"));
       for(const [i,step] of (j.steps||[]).entries()){

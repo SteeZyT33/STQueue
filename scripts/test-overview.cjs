@@ -31,7 +31,7 @@ function fixture(){
 const assets={
   "/attention":"attention/index.html","/attention.js":"attention/view.js","/attention.css":"attention/style.css",
   "/focus.js":"attention/focus.js","/focus.css":"attention/focus.css","/trace.css":"worktrees/trace.css",
-  "/phone-ai.js":"mobile/phone-ai.js","/mobile.js":"mobile/mobile.js","/mobile.css":"mobile/mobile.css","/nacl.js":"mobile/vendor/nacl-fast.min.js",
+  "/mobile.js":"mobile/mobile.js","/mobile.css":"mobile/mobile.css","/nacl.js":"mobile/vendor/nacl-fast.min.js",
   "/decisions.js":"mobile/decisions.js","/activity.css":"worktrees/activity.css","/activity.js":"worktrees/activity.js",
   "/agents.js":"registry/view.js","/agent-audit.js":"registry/audit.js","/agents.css":"registry/style.css",
   "/preflight.css":"registry/preflight.css","/preflight.js":"registry/preflight.js","/preflight.json":"registry/policy.json"

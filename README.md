@@ -13,11 +13,9 @@ _The Details view with simulated job and resource data. The examples use fiction
 - **A PR is waiting.** Match its requested labels to idle runners. In **Manage runners → Health**, check whether GitHub and the host agree about the local service.
 - **A build failed overnight.** Open **Inbox** to inspect related errors. For a time window, open **Details → Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
 - **The same test fails on several PRs.** Preview a diagnosis in **Inbox → PR reports**. For private repositories you can opt into one automatic comment per PR with job links, related failures and source evidence where available.
-- **You want a second opinion.** [Optional local models](GUIDE.md#v028--explain-a-failed-job-locally) explain failures automatically with 9B. Choose **Dig deeper · 27B** when the runner pool is idle. Open [AI Inspector](GUIDE.md#v029--audit-local-reviews) on the PC to check the evidence, prompt, host load and answer, or authorize an optional Pi investigation.
-- **Would a rule save model calls?** Run [the local decision benchmark](GUIDE.md#v032--benchmark-local-decisions) to compare completed AI reviews with a replay of recent failures. The optional tokenizer counts raw input without generating answers.
 - **A project needs a new runner.** Save a template for its platform, labels, tools and capacity. Review any host-wide dependency changes before registering a runner for a trusted private repository.
 
-One Rust collector powers the terminal and browser. A paired phone can show progress, [inspect AI reviews and approve Pi investigations](GUIDE.md#v030--review-ai-output-and-approve-pi-from-a-phone). [Connect from outside your home network](GUIDE.md#v031--connect-an-iphone-away-from-home) through Tailscale Serve. File decisions use a separate Wi-Fi pairing. GitHub still schedules jobs.
+One Rust collector powers the terminal and browser. A paired phone can show progress. [Connect from outside your home network](GUIDE.md#v031--connect-an-iphone-away-from-home) through Tailscale Serve. File decisions use a separate Wi-Fi pairing. GitHub still schedules jobs.
 
 ## What you can do
 

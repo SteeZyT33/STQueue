@@ -211,25 +211,18 @@ mod tests {
         let bootstrap = request(&s, "POST", "/tail-session", &origin, "", b"view");
         assert!(bootstrap.ends_with(&format!("{}.{}", s.token, hex(&s.key))));
         assert!(!ok(request(
-            &s, "POST", "/tail-pi", &origin, "wrong", b"enable"
-        )));
-        assert!(!ok(request(
             &s,
             "POST",
-            "/tail-pi",
+            "/tail-session",
             "https://other.test",
-            &s.token,
-            b"enable"
+            "",
+            b"view"
         )));
-        assert!(s.pi.lock().unwrap().is_none());
-        assert!(ok(request(
-            &s, "POST", "/tail-pi", &origin, &s.token, b"enable"
-        )));
-        assert!(s.pi.lock().unwrap().is_some());
-        assert!(ok(request(
-            &s, "POST", "/tail-pi", &origin, &s.token, b"end"
-        )));
-        assert!(s.pi.lock().unwrap().is_none());
+        for endpoint in ["/decision", "/pair-review", "/refresh", "/api/local-ai"] {
+            assert!(!ok(request(
+                &s, "POST", endpoint, &origin, &s.token, b"pair"
+            )));
+        }
         assert!(s.reviewer.lock().unwrap().is_none());
     }
     #[test]

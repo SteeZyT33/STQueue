@@ -25,7 +25,6 @@ fn decode<T: serde::de::DeserializeOwned>(s: String) -> Result<T> {
         rusqlite::Error::FromSqlConversionFailure(s.len(), rusqlite::types::Type::Text, Box::new(e))
     })
 }
-// Both the live list and offline replay must agree about superseded attempts.
 const FAILURE_SELECT: &str = "SELECT j.details,j.finding,
               EXISTS(SELECT 1 FROM attempts a WHERE a.repo=j.repo AND a.run=j.run AND a.attempt>j.attempt AND json_extract(a.summary,'$.result')='success')
               OR EXISTS(SELECT 1 FROM jobs k WHERE k.repo=j.repo AND k.run=j.run AND k.attempt>j.attempt
@@ -55,16 +54,6 @@ fn failure_row(r: &rusqlite::Row<'_>) -> Result<Failure> {
         diagnosis,
         ..Failure::default()
     })
-}
-
-pub(crate) fn replay_failures(path: &Path, since: i64, end: i64) -> Result<Vec<Failure>> {
-    let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let mut stmt = db.prepare(&format!(
-        "{FAILURE_SELECT}
-        WHERE j.failed=1 AND j.ended BETWEEN ?1 AND ?2 ORDER BY j.ended DESC,j.job DESC"
-    ))?;
-    let rows = stmt.query_map([since, end], failure_row)?;
-    rows.collect()
 }
 
 /// Seed the expanded scope without renaming the database in use by running readers.
@@ -371,38 +360,6 @@ impl Store {
             history,
         ))
     }
-    // Older installations retained named test failures before we extracted
-    // signal tags. Only revisit two of the latest 24 test jobs per cycle.
-    fn legacy_tests(&self, t: i64) -> Result<Vec<(String, u64, Finding)>> {
-        let mut stmt = self.db.prepare(
-            "SELECT repo,job,finding FROM
-              (SELECT repo,job,finding FROM jobs WHERE failed=1 AND ended>=?
-               AND json_extract(finding,'$.category')='Tests' ORDER BY ended DESC LIMIT 24)
-             WHERE json_type(finding,'$.signals') IS NULL LIMIT 2",
-        )?;
-        let rows = stmt.query_map([t - 7 * 86400], |r| {
-            Ok((r.get(0)?, r.get(1)?, decode(r.get(2)?)?))
-        })?;
-        rows.collect()
-    }
-    pub fn refresh_test_signals(&self, api: &Client) -> Result<bool> {
-        let mut changed = false;
-        for (repo, id, mut finding) in self.legacy_tests(now())? {
-            if api.cooling_down() {
-                break;
-            }
-            if !self.repos.contains(&repo) {
-                continue;
-            }
-            finding.signals = super::review_signals(api, &repo, id);
-            if api.cooling_down() {
-                break;
-            }
-            self.save(&repo, id, &finding, now())?;
-            changed = true;
-        }
-        Ok(changed)
-    }
     pub fn scan(&self, api: &Client, callback: impl Fn() -> Result<()>) -> Result<()> {
         for (repo, id, status) in self.pending(now())? {
             if api.cooling_down() {
@@ -695,19 +652,6 @@ mod tests {
             assert_eq!((r.jobs, r.runs, r.pending, h.len()), (1, 2, 0, 1));
             assert_eq!(r.failures[0].diagnosis.category, "Tests");
             assert_eq!(r.failures[0].info["attempt"], 2);
-            let history = replay_failures(&path, t, t).unwrap();
-            assert_eq!(history.len(), 1);
-            assert_eq!(history[0].info, r.failures[0].info);
-            assert!(replay_failures(&path, t + 1, t + 2).unwrap().is_empty());
-            assert!(replay_failures(&path, t - 10, t - 1).unwrap().is_empty());
-            assert!(s.legacy_tests(t).unwrap().is_empty());
-            s.db.execute(
-                "UPDATE jobs SET finding=json_remove(finding,'$.signals')",
-                [],
-            )
-            .unwrap();
-            assert_eq!(s.legacy_tests(t).unwrap().len(), 1);
-            assert!(s.legacy_tests(t + 8 * 86400).unwrap().is_empty());
             assert!(s.pending(t + 500).unwrap().is_empty());
             assert!(!String::from_utf8_lossy(&std::fs::read(&path).unwrap()).contains("private_"));
             s.record(&[], &[], t + 91 * 86400).unwrap();

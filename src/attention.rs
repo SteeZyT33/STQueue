@@ -485,7 +485,7 @@ fn recoveries(
         v["url"] =
             format!("https://github.com/{repo}/actions/runs/{run}/attempts/{attempt}").into();
         v["jobs"]=Value::Array(jobs.iter().map(|job|json!({"name":job["job"],"runner":job["runner"],"runner_display":job["runner_display"],"self_hosted":job["self_hosted"],"step":job["step"],
-            "status":job["status"],"id":job["id"],"ai":job["ai"],"run_id":job["run_id"],"attempt":job["attempt"],"diagnosis":job["diagnosis"]["title"],"confidence":job["diagnosis"]["confidence"],
+            "status":job["status"],"id":job["id"],"run_id":job["run_id"],"attempt":job["attempt"],"diagnosis":job["diagnosis"]["title"],"confidence":job["diagnosis"]["confidence"],
             "url":format!("https://github.com/{repo}/actions/runs/{run}/job/{}",num(job,"id"))})).collect());
         // Collapse only high-confidence, identical provider limits on the same revision.
         let cause = txt(d, "title");

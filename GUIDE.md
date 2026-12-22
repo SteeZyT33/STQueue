@@ -53,112 +53,19 @@ STQueue uses the machine, operating system and slot in a name such as `STQ-DEV01
 
 Job records keep `runner` for the GitHub name and add `runner_display` when an alias applies. STQueue checks the job's repository, runner name and registration ID when available. Older records without an ID require a unique match in that repository. Hosted and unmatched jobs retain their original names. Local package cleanup still uses the original cache directory.
 
-## v0.32 · Benchmark local decisions
-
-Start the collector, then run the CLI on the same PC. The benchmark reads the current repository list over loopback and the matching local audit databases in read-only mode. It does not fetch logs, call a model, execute Pi tools, authorize investigations or populate the answer cache.
-
-```powershell
-.\stq.exe benchmark decisions
-.\stq.exe benchmark decisions --days 7 --tokens --json
-```
-
-Choose 1–14 days. The default is seven rolling days. Only recorded jobs are available. The benchmark can see older failures beyond the dashboard's per-repository list. Use JSON to review the proposed answer and verification question for each rule that matched. The report omits job identities, repository names, prompts and recorded model answers.
-
-**Read the groups separately.** These views can cover the same jobs.
-
-- **Completed local reviews** reconstructs calls from completed 9B and Pi receipts. Incomplete reviews are outside this sample. The excluded count covers other completed modes and incompatible receipts. A Pi review has a selector call and an explanation call. If the operator approved only one read, Rust can choose it directly. The replay keeps the final explanation and every selector with multiple choices.
-- **Cold-cache projection** skips superseded attempts and pending scans. It models one successful quick review for each unique prompt per repository, sharing results just as the collector does. It assumes capacity to finish the full queue. No manual Pi sessions are invented. Existing retries, interruptions and busy periods can change actual volume.
-- **With existing cache** uses the same projection after removing matches from the current on-disk answer cache. This row requires a valid local AI configuration and cache. A match depends on prompt facts, repository, model and executable stamps, and instruction text. The cache can include answers produced after a failure occurred.
-
-Three high-confidence rules cover Actions budget, artifact storage quota and exhausted disk space. Three experimental pytest rules require a specific log marker for a fixture mismatch, socket path length or schema dependency. Conflicting signals, bare assertions, timeouts and inconclusive scans stay with 9B. These are proposed explanations of the observed symptom. Review the sample answers before treating any match rate as a quality result.
-
-**Token counting** requires the trusted `llama-tokenize.exe` alongside the configured `llama-completion.exe`. STQueue passes each distinct prompt to the offline tokenizer over standard input with the current quick GGUF. Results cover raw prompt text only. Chat formatting, schemas, generated tokens, latency and monetary savings are outside this measurement. Without `--tokens`, token counts are null. A tokenizer failure stops measurement. The live queue, permission checks and 27B path are unchanged.
-
 ## v0.31 · Connect an iPhone away from home
 
 **STQueue Remote.cmd** runs a dedicated viewer behind [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). The Wi-Fi viewer and its pairing codes still work separately. Only use a trusted PC account and a phone you control.
 
 1. Install [Tailscale for iOS](https://tailscale.com/docs/install/ios). Sign in and allow the VPN. On the PC, launch **STQueue Remote.cmd**. It offers to install the [Windows client](https://tailscale.com/docs/install/windows) if necessary. Use the same personal Tailscale login on both devices.
-2. Confirm the intended iPhone by name and Tailscale address. A connected device in the selected account can be enrolled even when it is currently away. Select only a personal, untagged iOS device. This grants that device access to the mobile dashboard, including AI prompts and CI data, and the ability to enable Pi approvals.
+2. Confirm the intended iPhone by name and Tailscale address. A connected device in the selected account can be enrolled even when it is currently away. Select only a personal, untagged iOS device. This grants that device access to the mobile dashboard, including CI data.
 3. Review the private URL before enabling HTTPS. The certificate can publish the PC's full Tailscale DNS name in [certificate transparency logs](https://tailscale.com/docs/how-to/set-up-https-certificates). Rename the PC in Tailscale first if that name is sensitive. Enable MagicDNS and HTTPS in your tailnet if prompted. The launcher refuses a conflicting Serve or Funnel route on port 8443.
 4. With Tailscale connected on the phone, open the printed HTTPS URL in Safari. Turn Wi-Fi off temporarily to test cellular access. You can save the site to your Home Screen. If access fails, check that both devices are connected and tailnet policy permits the phone to reach the PC on TCP 8443.
-5. Go to **History → Failures → a job → AI Inspector → Enable Pi for 1 hour**. Choose the reads and confirm the one-time investigation. **End Pi access** ends this grant. Reloading also drops the key in this tab. You can start a new grant from the enrolled phone while away. The remote viewer has no file approvals, PC pairing, admin controls or desktop API routes.
+The remote viewer has no file approvals, PC pairing, admin controls or desktop API routes.
 
 Keep the PC awake. Leave the collector, remote viewer and Tailscale running. If you restart the PC, relaunch **STQueue Remote.cmd** and select your phone again. To remove access, use **Stop STQueue Remote.cmd**. It stops this viewer and removes the matching Serve mapping if it can verify it. Check `tailscale serve status` if the PC was disconnected. For a lost phone also remove the device from Tailscale.
 
 The new backend binds to `127.0.0.1:47874` only. It checks forwarded HTTPS host, identity and source address against the selected phone and PC node IDs in Tailscale status. Identity lookups are cached for up to 15 seconds. A change to the DNS name or addresses may require restarting setup. The loopback interface is trusted. Never forward the PC dashboard, pairing listener, agent API or Wi-Fi viewer through Serve. Do not enable Funnel.
-
-## v0.30 · Review AI output and approve Pi from a phone
-
-On the same trusted private Wi-Fi, [pair the phone](#review-on-an-iphone) and choose **History → Failures → a job → AI Inspector**. The phone Inbox also links to the inspector on jobs with AI details. The regular QR lets you compare previous answers and expand prompts, selected reads, evidence, host samples and validated output. Treat this history as private.
-
-To authorize one investigation, follow these steps.
-
-1. On the PC, open [Connect](http://127.0.0.1:47872/connect) and choose **Pair for Pi investigations → Show Pi approval QR**. Scan that code in Safari and use the tab it opens.
-2. On the phone, open a failed job's **AI Inspector → Research with Pi**. Select the timing, recurrence or classifier summaries to allow. No boxes are preselected.
-3. Choose **Review selection**. Verify the repository, job, attempt and reads, then tap **Approve once & run** within 90 seconds. Choose **Back** to change the scope or close the inspector to discard the confirmation.
-4. Check the live history for a review marked **Approved once from a paired phone**. Both 9B model calls run on the PC. A busy runner, a stale snapshot or changed evidence can prevent the review. If a reply is lost, check history before submitting again.
-
-The Pi code grants up to one hour of Pi approvals, limited by the viewer session. Refreshing the tab drops this privilege. Showing a new Pi code replaces the previous Pi pairing. **Revoke Pi access** blocks new approvals without revoking the separate file-decision key or stopping a running investigation. Use **Stop review** on the PC to interrupt one. The phone cannot refresh 9B, run 27B or stop reviews. The viewer serves the page over HTTP on trusted private Wi-Fi only. Keep the QR private.
-
-## v0.29 · Audit local reviews
-
-Open a failed job on the PC and choose **AI Inspector** beside the local explanation. The picker shows the most recent 12 matching reviews. Expand a step to see the input STQueue sent to llama.cpp, the model settings and the validated output. The hardware figures are sampled across the PC and include concurrent workloads. A stopped or rejected review records its status without storing rejected text. Model reasoning is disabled.
-
-**Refresh 9B** requests a fresh explanation, useful when an older cached answer has no recorded history. A reused result shows its source job. An exact match requires the same repository, model configuration and normalized facts. The collector keeps up to 2,000 review records in the local explanation database. It prunes records older than 14 days on startup and on new reviews. The records are local troubleshooting history, editable by anyone with write access to that database.
-
-### Optional Pi investigations
-
-On a PC configured for local explanations, expand **Research with Pi**. Select the summary reads for this job attempt and choose **Approve once & run**. Nothing is selected by default.
-
-- **Timing** compares the job duration with the median and sample count.
-- **Recurrence** counts matching failures in this repository's diagnostic window and reports retry status.
-- **Signals** returns only the classifier's diagnostic markers.
-
-The first local 9B call selects one approved read or all approved reads. Pi Agent Core dispatches them in order. STQueue checks each request and supplies the selected results alongside the basic finding to a second 9B call. Expand the timeline to compare approved reads, actual reads and the result. A Pi review has its own history and leaves the automatic and 27B answers intact.
-
-The **Review local CI summaries** preflight preset must match. Pi reviews require idle runners throughout and check the 9B GPU and 6 GiB host-memory requirements before each model call. The 27B review still requires 16 GiB. **Stop review** interrupts a running Pi or 27B review. Closing the inspector leaves it running. Paired phones can inspect the audit history. Starting Pi from a phone requires [separate approval pairing](#v030--review-ai-output-and-approve-pi-from-a-phone).
-
-### Installing the Pi adapter
-
-Pi is optional. Install trusted Windows x64 Node.js 26.15 or later in the 26.x series with npm. From the matching trusted STQueue source checkout, provision the locked packages in a dedicated directory.
-
-```powershell
-$runtime = Join-Path $env:LOCALAPPDATA 'STQueue\pi\runtime'
-New-Item -ItemType Directory -Path $runtime -Force | Out-Null
-Copy-Item -LiteralPath 'integrations\pi\package.json','integrations\pi\package-lock.json' -Destination $runtime
-npm ci --prefix $runtime --omit=optional --ignore-scripts --no-fund
-node --test integrations/pi/review.test.mjs
-```
-
-Add `"pi": "D:/TrustedNode/node.exe"` with the real absolute Node executable path to the local AI settings below, then restart the collector. Remove that key to disable Pi. The release embeds the adapter code, while Node and the Pi dependencies are installed separately. The adapter uses a cleared environment, the Node permission model and a fixed pipe protocol. It reads its runtime folder and receives structured data from STQueue. It has no checkout tools, GitHub credential, shell or provider connection. Node permissions are guardrails for trusted code. Protect the entire runtime directory and configuration from other users and workflow jobs.
-
-## v0.28 · Explain a failed job locally
-
-Open **Details → Diagnostics → Failures** and pick a job. The original finding and suggested next check stay visible. **Local explanation · 9B** appears when the automatic analysis finishes. Choose **Dig deeper · 27B** while the runners are idle to compare a second explanation with the first. The longer review includes the attempt, job duration, historical median when available and frequency of similar failures. Verify both against the failed step before acting.
-
-The same control appears on failed jobs in the PC Inbox and run details. In the terminal or Windows viewer, press **6** to open Diagnose, **I** for the run or **L** to open that failure in the browser. A paired phone shows completed explanations in job details. Manual 9B refreshes and 27B reviews require the local dashboard. The `stq diagnose --json` command includes `failures[].ai` when configured. Neither model writes to GitHub, changes the finding, takes remediation actions or adds its answer to an agent handoff.
-
-### Optional setup for Windows and NVIDIA
-
-The default installation does not run or download models. To opt in, use a trusted Windows x64 CUDA build of llama.cpp with the matching runtime DLLs, an NVIDIA driver with `nvidia-smi.exe` in System32 and the text GGUF weights. Tested with llama.cpp b12977, Qwen3.5 9B Q4_K_M and Qwen3.8 27B UD-Q4_K_M on an 8 GiB GPU and 32 GiB of RAM. The launch options target this setup. Verify each download and keep the files outside monitored checkouts and runner workspaces.
-
-Create `%LOCALAPPDATA%\STQueue\local-ai.json` as UTF-8 without a BOM. Replace the example paths with trusted absolute paths. This setting allows execution of the specified binary. Protect the settings and binaries from other users and workflow jobs. Omit `deep` for 9B only. Include `wsl` when this host runs Linux workers inside WSL. Restart the collector to pick up changes.
-
-```json
-{
-  "completion": "D:/LocalModels/llama/llama-completion.exe",
-  "quick": "D:/LocalModels/Qwen3.5-9B-Q4_K_M.gguf",
-  "deep": "D:/LocalModels/Qwen3.8-27B-UD-Q4_K_M.gguf",
-  "wsl": "Ubuntu-24.04"
-}
-```
-
-The collector runs one below-normal-priority inference at a time. It checks host load, available RAM, GPU temperature and free video memory. 9B waits for at least 6 GiB of available RAM. 27B requires at least 16 GiB, current runner data, all monitored runners online and idle, and an empty queue. It checks Windows worker processes and the configured WSL distribution. If work starts or the snapshot goes stale, it stops the review when detected. You can request it again when idle. Polling can briefly overlap new work.
-
-Automatic reviews cover the current diagnostic window and skip jobs replaced by retries. Identical 9B inputs from one repository can reuse a result. On upgrade, the collector can refresh up to 24 test failures from the last seven days by reading two older jobs per poll. When a deep review lacks diagnostic signals, STQueue may read that job's log or annotations again via the GitHub CLI. Only built-in signal names, controlled labels, context keywords and numeric or Boolean facts enter the local prompt. Model responses are suggestions. They can miss context and contain mistakes.
-
-Results are cached locally in `%LOCALAPPDATA%\STQueue\explanations.sqlite`. Entries older than 14 days are pruned on startup. To turn off inference, remove or rename the local settings file and restart the collector. You can discard the explanation cache with the collector stopped. The normal history database remains independent.
 
 ## v0.27 · Hand off a PR
 

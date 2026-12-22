@@ -86,7 +86,6 @@ window.Attention=(()=>{
      const diagnosis=j.diagnosis&&j.diagnosis!=="Inconclusive"?j.diagnosis+(j.confidence?" · "+j.confidence.toLowerCase()+" confidence":""):"";
      proof.append(el("div","na-job",link(j.url,j.name),el("p","",[j.runner_display||j.runner,j.step].filter(Boolean).join(" · ")),diagnosis&&el("p","",diagnosis),lead(j)&&el("p","",lead(j))));
      if(j.lead?.test&&window.Lens?.locate)proof.lastElementChild.append(Lens.locate(i.repo,j));
-     if(j.ai)(opt.phone?window.PhoneAI:window.LocalAI)?.attach(proof,{...j,repo:i.repo});
    }
    if(i.evidence)proof.append(el("p","",i.evidence));
    for(const r of i.runs||[]){
@@ -96,7 +95,6 @@ window.Attention=(()=>{
      run.dataset.attempt=i.id+"-"+r.run_id+"-"+r.attempt;
      for(const j of r.jobs){
        run.append(el("div","na-job",link(j.url,j.name),lead(j)&&el("p","",lead(j))));
-       if(j.ai)(opt.phone?window.PhoneAI:window.LocalAI)?.attach(run,{...j,repo:i.repo});
      }
      proof.append(run);
    }

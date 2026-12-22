@@ -188,7 +188,6 @@ function showFinding(f){
   if(f.pr)action.append(ref(f));
   pane.replaceChildren(title,el("p",meta,"muted"),el("h3","Failed step","red"),el("p",f.step,"failed-step"),
     el("h3","Evidence · "+d.source),el("p",d.evidence,"proof"),el("h3","Next check"),el("p",d.next));
-  window.LocalAI?.attach(pane,f);
   pane.append(action);
 }
 function renderDiagnostics(){
@@ -215,7 +214,7 @@ function renderDiagnostics(){
     }
   }
   if(diagnosticView!=="cases")return;
-  const stamp=JSON.stringify(failures.map(f=>[caseKey(f),f.diagnosis,f.similar,caseKey(f)===selectedCase?f.ai:null]));
+  const stamp=JSON.stringify(failures.map(f=>[caseKey(f),f.diagnosis,f.similar]));
   if(stamp===lastCases)return;
   lastCases=stamp;
   const list=$("caseList");list.replaceChildren();
@@ -335,16 +334,6 @@ function refresh(){
     const draft=prDraft(found);
     if(draft)PrHandoff.open(draft);
     else PrHandoff.unavailable();
-  }
-  const explain=/^#explain\/([1-9]\d*)$/.exec(location.hash);
-  if(explain && state.diagnostics?.updated){
-    const row=state.diagnostics.failures.find(f=>String(f.id)===explain[1]);
-    history.replaceState(null,"","#details");
-    if(row&&filter&&row.repo!==filter){$("repo").value=row.repo;selectedCase=caseKey(row);location.hash="explain/"+row.id;return}
-    selectedCase=row?caseKey(row):"";
-    lastCases="";
-    if(diagnosticView!=="cases")toggleDiagnostic("cases");
-    requestAnimationFrame(()=>$("diagnostics").scrollIntoView({block:"start"}));
   }
   const live=location.hash==="#live";
   const detailed=!!location.hash&&!live&&!["#brief","#repositories"].includes(location.hash);
