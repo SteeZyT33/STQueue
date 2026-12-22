@@ -110,10 +110,40 @@ fn frame(s: &str) -> Option<(String, usize, String)> {
     (n > 0 && path.ends_with(".py") && path.len() < 600 && symbol(name))
         .then(|| (path.replace('\\', "/"), n, name.to_owned()))
 }
-fn parse(log: &str, head: &str, file: &str) -> Evidence {
+fn failed(s: &str) -> Option<(&str, &str)> {
+    let node = s.strip_prefix("FAILED ")?.split_whitespace().next()?;
+    let (path, test) = node.split_once("::")?;
+    let test = test.split('[').next()?.rsplit("::").next()?;
+    (test.starts_with("test_") && symbol(test)).then_some((path.rsplit(['/', '\\']).next()?, test))
+}
+// "____ TestApi.test_one[case] ____" starts one failure in pytest output.
+fn section(s: &str) -> Option<&str> {
+    let title = s.strip_prefix('_')?.strip_suffix('_')?.trim_matches('_');
+    let title = title.strip_prefix(' ')?.strip_suffix(' ')?;
+    title
+        .split('[')
+        .next()?
+        .rsplit(['.', ' '])
+        .next()
+        .filter(|t| symbol(t.trim_matches('_')))
+}
+fn parse(log: &str, head: &str, file: &str, test: &str) -> Evidence {
     let mut e = Evidence::default();
     let mut prefix = None;
-    for s in log.lines().filter(|l| l.len() <= 8192).map(line) {
+    let lines = || log.lines().filter(|l| l.len() <= 8192).map(line);
+    // Evidence outside a named section belongs to this test only when no other test failed.
+    let alone = !lines().filter_map(failed).any(|f| f != (file, test));
+    // Section titles omit the file, so the same test name in two files is ambiguous.
+    let unique = !lines()
+        .filter_map(failed)
+        .any(|(path, name)| name == test && path != file);
+    let mut mine = alone;
+    for s in lines() {
+        if let Some(name) = section(s) {
+            mine = unique && name == test;
+        } else if s.starts_with("===") {
+            mine = alone;
+        }
         if let Some(rest) = s.strip_prefix("HEAD is now at ") {
             prefix = rest.split_once(" Merge ").and_then(|(p, r)| {
                 let (h, base) = r.split_once(" into ")?;
@@ -134,33 +164,17 @@ fn parse(log: &str, head: &str, file: &str) -> Evidence {
                 e.scripts.insert(path.to_owned());
             }
         }
-        if let Some(f) = frame(s) {
+        if let Some(f) = frame(s).filter(|_| mine) {
             if e.frames.len() < 40 && !e.frames.contains(&f) {
                 e.frames.push(f);
             }
         }
-        if let Some(node) = s
-            .strip_prefix("FAILED ")
-            .and_then(|r| r.split_whitespace().next())
-        {
-            if let Some((path, test)) = node.split_once("::") {
-                let name = test
-                    .split('[')
-                    .next()
-                    .unwrap_or("")
-                    .rsplit("::")
-                    .next()
-                    .unwrap_or("");
-                if path.rsplit(['/', '\\']).next() == Some(file)
-                    && name.starts_with("test_")
-                    && symbol(name)
-                    && e.failed.len() < 40
-                {
-                    e.failed.insert(name.to_owned());
-                }
+        if let Some((path, test)) = failed(s) {
+            if path == file && e.failed.len() < 40 {
+                e.failed.insert(test.to_owned());
             }
         }
-        if let Some((_, temp)) = s.split_once(" = PosixPath('") {
+        if let Some((_, temp)) = s.split_once(" = PosixPath('").filter(|_| mine) {
             if let Some(p) = temp
                 .strip_suffix("')")
                 .filter(|p| p.starts_with('/') && p.len() < 512)
@@ -170,16 +184,18 @@ fn parse(log: &str, head: &str, file: &str) -> Evidence {
                 }
             }
         }
-        e.socket_error |= s.contains("AF_UNIX path too long");
+        e.socket_error |=
+            s.contains("AF_UNIX path too long") && failed(s).map_or(mine, |f| f == (file, test));
     }
     e
 }
 
 // Resolve absolute traceback paths by their longest unambiguous repository suffix.
 // A pytest rootdir can disagree with the checkout, so permit a unique basename.
+// A bare filename must be unique even when one match is at the repository root.
 fn resolve<'a>(paths: &'a BTreeSet<&'a str>, raw: &str) -> Option<&'a str> {
     let mut suffix = raw.trim_start_matches('/');
-    loop {
+    while raw.contains('/') {
         if let Some(p) = paths.get(suffix) {
             return Some(*p);
         }
@@ -456,7 +472,7 @@ fn analyze(git: &Checkout, status: &Value, f: &Value, e: &Evidence) -> Result<Va
     } else if e.socket_error {
         "Unix socket path too long"
     } else if green == Some(head) {
-        "Same revision passed earlier. Check the environment and timing."
+        "The same head commit passed earlier. Check base changes, the environment and timing."
     } else {
         "Review the traced lines at this revision"
     };
@@ -474,7 +490,7 @@ pub(crate) fn report(api: &Client, status: &Value, f: &Value) -> Value {
     let run = || -> Result<Value, &'static str> {
         let repo = text(f, "repo");
         let head = text(f, "sha");
-        let (file, _) = test_id(f).ok_or("This locator needs a named pytest failure.")?;
+        let (file, name) = test_id(f).ok_or("This locator needs a named pytest failure.")?;
         if !valid_repo(repo) || !sha(head) {
             return Err("Missing repository or revision.");
         }
@@ -487,7 +503,7 @@ pub(crate) fn report(api: &Client, status: &Value, f: &Value) -> Value {
         if source != "job log" {
             return Err("A complete GitHub job log is required. Try again after the next sync.");
         }
-        let evidence = parse(&String::from_utf8_lossy(&raw), head, file);
+        let evidence = parse(&String::from_utf8_lossy(&raw), head, file, name);
         analyze(
             &Checkout {
                 dir: &dir,

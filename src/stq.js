@@ -328,7 +328,7 @@ function refresh(){
   strip.textContent="Maintenance  /  "+sessions.length+" monitored · "+parked.length+" parked"+(sessions.some(w=>w.phase==="paused")?" · check paused services":"")+"    →";
   // A typed link from the Rust viewer can open a draft, never submit a review.
   const request=/^#handoff\/([1-9]\d*)$/.exec(location.hash);
-  if(request){
+  if(request&&state.diagnostics?.updated){
     history.replaceState(null,"","#details");
     const found=state.diagnostics?.failures?.find(f=>String(f.id)===request[1]);
     const draft=prDraft(found);

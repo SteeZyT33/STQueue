@@ -208,7 +208,8 @@ impl Hub {
                     .map(|j| locate(status, &repo, j))
                     .collect();
                 let brief = json!({"repo":repo,"run_id":key.1,"attempt":key.2,"pr":pr,"sha":sha,
-                    "jobs":clues,"job_count":items(&run["jobs"]).count(),"fresh":fresh});
+                    "jobs":clues,"job_count":items(&run["jobs"]).count(),"fresh":fresh,
+                    "job_ids":items(&run["jobs"]).map(|j|number(j,"id")).collect::<Vec<_>>()});
                 let mut summary = summary(&brief);
                 summary["owner"] = json!(owner);
                 run["investigation"] = summary.clone();
@@ -270,7 +271,7 @@ fn same_test<'a>(
 fn summary(case: &Value) -> Value {
     json!({"repo":case["repo"],"run_id":case["run_id"],"attempt":case["attempt"],
         "pr":case["pr"],"sha":case["sha"],"finding":case["jobs"][0]["finding"],
-        "jobs":case["job_count"],"fresh":case["fresh"],"job_ids":items(&case["jobs"]).map(|j|number(j,"job_id")).collect::<Vec<_>>()})
+        "jobs":case["job_count"],"fresh":case["fresh"],"job_ids":case["job_ids"]})
 }
 
 #[derive(Deserialize, PartialEq)]

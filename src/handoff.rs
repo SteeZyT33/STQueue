@@ -2,7 +2,7 @@
 use crate::{
     commands::{Remote, Result},
     model::{safe, valid_repo},
-    worktrees::live::Feed,
+    worktrees::{live::Feed, trace::Collector},
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -54,7 +54,7 @@ struct Target {
     sha: String,
 }
 impl Target {
-    fn check(&self, status: &Value) -> Result<()> {
+    fn check(&self, status: &Value, trees: &Collector) -> Result<()> {
         if self.pr == 0
             || !valid_repo(&self.repo)
             || self.sha.len() != 40
@@ -70,7 +70,8 @@ impl Target {
         let observed = rows(&status["attention"]["items"])
             .chain(rows(&status["diagnostics"]["failures"]))
             .any(|i| i["repo"] == self.repo && i["pr"] == self.pr && i["sha"] == self.sha);
-        if !(current || observed) {
+        // The status lists at most 80 tasks per repository. The full report has the rest.
+        if !(current || observed || trees.has_pr(&self.repo, self.pr, &self.sha)) {
             return Err(
                 "This PR revision is no longer in the collector. Refresh and review again.".into(),
             );
@@ -194,8 +195,8 @@ impl Plan {
         })
     }
 
-    fn send(self, api: &impl GitHub, status: &Value) -> Result<Value> {
-        self.target.check(status)?;
+    fn send(self, api: &impl GitHub, status: &Value, trees: &Collector) -> Result<Value> {
+        self.target.check(status, trees)?;
         if self.expires <= Instant::now()
             || self.target.verify(api)? != self.identity
             || self.expires <= Instant::now()
@@ -255,11 +256,19 @@ impl Reviews {
         status: &[u8],
         api: &impl GitHub,
         links: &Feed,
+        trees: &Collector,
     ) -> Value {
-        self.process(raw, status, api, links)
+        self.process(raw, status, api, links, trees)
             .unwrap_or_else(|error| json!({"error":error}))
     }
-    fn process(&self, raw: &[u8], status: &[u8], api: &impl GitHub, links: &Feed) -> Result<Value> {
+    fn process(
+        &self,
+        raw: &[u8],
+        status: &[u8],
+        api: &impl GitHub,
+        links: &Feed,
+        trees: &Collector,
+    ) -> Result<Value> {
         let request: Request = serde_json::from_slice(raw).map_err(|_| "Invalid PR handoff.")?;
         let status: Value =
             serde_json::from_slice(status).map_err(|_| "Wait for the collector to refresh.")?;
@@ -273,7 +282,7 @@ impl Reviews {
                 message,
             } => {
                 let target = Target { repo, pr, sha };
-                target.check(&status)?;
+                target.check(&status, trees)?;
                 let plan = Plan::review(target, route, &login, &message, api)?;
                 let mut bytes = [0u8; 24];
                 getrandom::fill(&mut bytes).map_err(|_| "Review unavailable.")?;
@@ -306,7 +315,7 @@ impl Reviews {
                     .unwrap()
                     .remove(&token)
                     .ok_or("Review expired or already used. Check the PR.")?;
-                plan.send(api, &status)
+                plan.send(api, &status, trees)
             }
         }
     }
@@ -380,7 +389,24 @@ mod tests {
             snapshot().to_string().as_bytes(),
             api,
             &Feed::default(),
+            &Collector::default(),
         )
+    }
+    #[test]
+    fn a_pr_beyond_the_status_limit_uses_the_full_report() {
+        let api = Fake::default();
+        let status = json!({"repos":["team/tool"],"worktrees":[{"repo":"team/tool","tasks":[]}]});
+        let preview = |sha: &str| {
+            Reviews::default().handle(
+                draft("comment", "").to_string().as_bytes(),
+                status.to_string().as_bytes(),
+                &api,
+                &Feed::default(),
+                &Collector::holding("team/tool", &json!({"tasks":[{"pr":8,"sha":sha}]})),
+            )
+        };
+        assert!(preview(SHA)["token"].is_string());
+        assert!(preview(&"a".repeat(40))["error"].is_string());
     }
     #[test]
     fn preview_is_read_only_and_mentions_resolve_to_the_reviewed_account() {
@@ -449,6 +475,7 @@ mod tests {
                 s.to_string().as_bytes(),
                 &api,
                 &Feed::default(),
+                &Collector::default(),
             );
             assert!(result["error"].is_string(), "{change}");
             assert!(api.sent.borrow().is_empty());

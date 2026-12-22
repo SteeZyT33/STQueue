@@ -393,9 +393,13 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
             } else if reports.is_some() {
                 crate::reports::handle(&raw, &state.status, &state.api)
             } else if handoff.is_some() {
-                state
-                    .handoffs
-                    .handle(&raw, &state.status, &state.api, &state.agents)
+                state.handoffs.handle(
+                    &raw,
+                    &state.status,
+                    &state.api,
+                    &state.agents,
+                    &state.traces,
+                )
             } else if reference.is_some() {
                 crate::registry::drift::review(&raw, &state.registry.full())
             } else {
