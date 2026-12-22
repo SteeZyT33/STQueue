@@ -1110,7 +1110,7 @@ pub(crate) fn scan(api: &impl Remote, repo: String, root: Option<PathBuf>) -> Re
         }
     } else {
         r.warnings
-            .push("Local checkout unavailable. Supply --root.".into())
+            .push("No local checkout found beside STQueue, so only GitHub data is compared. The trace command also accepts --root.".into())
     }
     manage::annotate(&mut r);
     r.finish();

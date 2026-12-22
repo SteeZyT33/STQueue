@@ -30,8 +30,8 @@ function fixture(){
 }
 const assets={
   "/attention":"attention/index.html","/attention.js":"attention/view.js","/attention.css":"attention/style.css",
-  "/focus.js":"attention/focus.js","/focus.css":"attention/focus.css","/trace.css":"worktrees/trace.css",
-  "/phone-ai.js":"mobile/phone-ai.js","/mobile.js":"mobile/mobile.js","/mobile.css":"mobile/mobile.css","/nacl.js":"mobile/vendor/nacl-fast.min.js",
+  "/theme.css":"theme.css","/focus.js":"attention/focus.js","/focus.css":"attention/focus.css","/trace.css":"worktrees/trace.css",
+  "/mobile.js":"mobile/mobile.js","/mobile.css":"mobile/mobile.css","/nacl.js":"mobile/vendor/nacl-fast.min.js",
   "/decisions.js":"mobile/decisions.js","/activity.css":"worktrees/activity.css","/activity.js":"worktrees/activity.js",
   "/agents.js":"registry/view.js","/agent-audit.js":"registry/audit.js","/agents.css":"registry/style.css",
   "/preflight.css":"registry/preflight.css","/preflight.js":"registry/preflight.js","/preflight.json":"registry/policy.json"
@@ -87,15 +87,17 @@ async function check(browser,phone){
   });
   const find=selector=>page.locator(selector);
   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  const home=async()=>{await page.goto(origin);await find(".fq-jump").waitFor();await fits()};
+  const home=async()=>{await page.goto(origin);await find(phone?".fq-jump":".bd-row").first().waitFor();await fits()};
   try{
     await home();
-    assert.match(await find(".fq-top").innerText(),/No agent approvals waiting/);
-    assert.match(await find(".fq-jump").innerText(),/2 running · 1 queued/);
-    assert.equal(await find(".fq-item").count(),4);
+    if(phone){
+      assert.match(await find(".fq-top").innerText(),/5 items need a look/);
+      assert.match(await find(".fq-jump").innerText(),/2 running · 1 queued/);
+      assert.equal(await find(".fq-item").count(),4);
+    }else assert.equal(await find(".bd-row").count(),5);
     await find(phone?".repo select":"#repo").selectOption(repo);
     assert.equal(await find(".fq-note").count(),0);
-    await find(".fq-jump").click();
+    await find(phone?".fq-jump":"#liveLink").click();
     await find(".fq-live").waitFor();
     await fits();
     assert.equal(await find(".fq-run").count(),2);
@@ -198,12 +200,17 @@ async function check(browser,phone){
     state.attention.items.push({...review,id:"hold",intent:"approval",title:"Action paused"});
     state.agent_counts.paused=1;
     await home();
-    assert.match(await find(".fq-top").innerText(),/1 agent approval waiting/);
-    assert.match(await find(".fq-hero").innerText(),/Action paused/);
+    if(phone){
+      assert.match(await find(".fq-top").innerText(),/1 agent approval waiting/);
+      assert.match(await find(".fq-hero").innerText(),/Action paused/);
+    }else{
+      assert.match(await find(".bd-row").first().innerText(),/Action paused/);
+      assert.match(await find(".bd-why").innerText(),/An agent is waiting for your approval/);
+    }
     assert.equal(await find(phone?"#needBell span":"#needCount").innerText(),phone?"1":"1 paused");
     state.current.stale=true;
     await home();
-    assert.match(await find(".fq-top").innerText(),/Status unconfirmed/);
+    assert.match(await find(phone?".fq-top":".bd-verdict").innerText(),phone?/Status unconfirmed/:/This data is out of date/);
     assert.deepEqual(errors,[]);
     console.log((phone?"Phone":"Desktop")+" brief, board, inbox, PR handoff and snooze passed");
   }finally{

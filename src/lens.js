@@ -215,7 +215,7 @@ window.Lens=(()=>{
  }
  // Only draw edges over known child → parent hashes. Preserve parallel paths across rows.
  const svg=(tag,attrs)=>{const n=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n};
- const palette=["#40e59a","#62bffc","#ffb660","#c59bff","#4edbd9","#fa8f96"];
+ const palette=["#ffb224","#7f9dff","#5cf08a","#d9a6ff","#5fd8e6","#ff9d92"];
  function layout(commits){
     let lanes=[],seq=0,width=1;
     const lane=id=>({id,color:palette[seq++%palette.length]});
@@ -243,7 +243,7 @@ window.Lens=(()=>{
           if(l.from!==row.at)line("M"+x(l.from)+" -1V28",l.color,l.id);
           line("M"+x(l.from)+" 28C"+x(l.from)+" 43 "+x(l.to)+" 40 "+x(l.to)+" 57",l.color,l.id)
        }
-       icon.append(svg("circle",{cx:x(row.at),cy:28,r:5,fill:"#0a1517",stroke:row.color,"stroke-width":3}));
+       icon.append(svg("circle",{cx:x(row.at),cy:28,r:5,fill:"#000",stroke:row.color,"stroke-width":3}));
        return icon
     }
     return lines.map((l,i)=>draw(l,commits[i].sha))

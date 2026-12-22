@@ -106,6 +106,22 @@ fn another_pr_with_the_same_test_signals_an_owner_but_stays_independent() {
     assert_eq!(inbox["items"][1]["investigation"]["same_test"], related);
 }
 #[test]
+fn every_failed_job_is_listed_while_clues_stay_bounded() {
+    let db = db();
+    let h = Hub::default();
+    let jobs: Vec<_> = (1..=9).map(|id| json!({"id":id})).collect();
+    let mut inbox = json!({"stale":false,"items":[{"repo":R,"kind":"recovery",
+        "source":"GitHub Actions","run_id":22,"attempt":1,"jobs":jobs}]});
+    h.publish(&mut inbox, &json!({}), T);
+    let list = send(&db, &h, request("list", "dev1", "a", 0), T);
+    assert_eq!(
+        list["cases"][0]["job_ids"],
+        json!([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    );
+    let claim = send(&db, &h, request("claim", "dev1", "a", 1), T);
+    assert_eq!(claim["brief"]["jobs"].as_array().unwrap().len(), 8);
+}
+#[test]
 fn expires_stale_and_retry() {
     let db = db();
     let h = Hub::default();

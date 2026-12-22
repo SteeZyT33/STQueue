@@ -407,6 +407,24 @@ impl Collector {
     pub(crate) fn phone(&self) -> Value {
         Value::Array(self.mobile.lock().unwrap().values().cloned().collect())
     }
+    pub(crate) fn has_pr(&self, repo: &str, pr: u64, sha: &str) -> bool {
+        serde_json::from_slice::<Value>(&self.query(&format!("/api/worktrees/{repo}"))).is_ok_and(
+            |r| {
+                r["tasks"]
+                    .as_array()
+                    .is_some_and(|tasks| tasks.iter().any(|t| t["pr"] == pr && t["sha"] == sha))
+            },
+        )
+    }
+    #[cfg(test)]
+    pub(crate) fn holding(repo: &str, report: &Value) -> Self {
+        let c = Self::default();
+        c.current
+            .lock()
+            .unwrap()
+            .insert(repo.into(), report.to_string().into_bytes());
+        c
+    }
     pub(crate) fn preflight_path(&self, repo: &str, branch: &str, rev: &str) -> Option<PathBuf> {
         if !self.repos.get().iter().any(|s| s == repo) || branch.is_empty() || rev.is_empty() {
             return None;

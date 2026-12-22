@@ -2,7 +2,7 @@
 use super::{access, json, Deserialize, Path, PathBuf, Serialize, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-const USAGE: &str = "stq agent preflight --task review|edit|test|ci|diagnostics [--json] [--gate]
+const USAGE: &str = "stq agent preflight --task review|edit|test|ci [--json] [--gate]
   --agent ID_OR_KEY                       Inspect an existing registry snapshot
   OR a new proposal
   --workspace DIRECTORY                   Local filename check, never a network path
@@ -206,30 +206,6 @@ fn evaluate(
         "proposed":proposed,"recommended":task.target,"workspace":w,"findings":issues})
 }
 
-// Match the capabilities of the embedded Pi adapter to the same policy shown in preflight.
-pub(crate) fn local_review_allowed() -> bool {
-    let Ok(p) = serde_json::from_str::<Policy>(include_str!("policy.json")) else {
-        return false;
-    };
-    let Some(task) = p.tasks.iter().find(|t| t.id == "diagnostics") else {
-        return false;
-    };
-    let scope = BTreeMap::from(
-        [
-            ("read", "none"),
-            ("write", "none"),
-            ("network", "restricted"),
-            ("admin", "no"),
-            ("secrets", "none"),
-        ]
-        .map(|(k, v)| (k.to_owned(), v.to_owned())),
-    );
-    task.target == scope
-        && p.fields.iter().all(|f| scope.contains_key(&f.id))
-        && evaluate(&p, task, &scope, &Workspace::default(), "proposal", false)["decision"]
-            == "match"
-}
-
 fn assess(
     args: &[String],
     lookup: impl FnOnce() -> Result<Value, String>,
@@ -401,7 +377,7 @@ mod tests {
             scanned: true,
             ..Default::default()
         };
-        assert_eq!(p.tasks.len(), 5);
+        assert_eq!(p.tasks.len(), 4);
         for t in &p.tasks {
             assert_eq!(
                 evaluate(&p, t, &t.target, &clean, "proposal", false)["decision"],

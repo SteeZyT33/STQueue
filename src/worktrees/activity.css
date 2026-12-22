@@ -1,42 +1,42 @@
 /* The vertical scale matches 50px per task on both displays. */
-.activityGraph{--accent:var(--green,var(--mint));--quiet:var(--muted,var(--faint));display:grid;grid-template-columns:clamp(86px,23%,176px) 12% minmax(0,1fr) 9%;align-items:stretch;align-self:start;min-width:0;position:relative}
+.activityGraph{--accent:var(--green,var(--amber));display:grid;grid-template-columns:clamp(86px,23%,176px) 12% minmax(0,1fr) 9%;align-items:stretch;align-self:start;min-width:0;position:relative}
 .owners,.lanes{display:flex;flex-direction:column;min-width:0}.owners{justify-content:space-around}
-.activityGraph button{background:#0c181a;border:1px solid #273d3a;font:13px/1.2 var(--mono);color:inherit;text-align:left;min-width:0;padding:5px 8px;border-radius:6px;cursor:pointer;min-height:0;overflow:hidden}
-.activityGraph .ownerNode{height:44px;background:#0f2822;color:var(--accent);border-color:#295846}
+.activityGraph button{background:var(--panel);border:1px solid var(--line);font:13px/1.2 var(--mono);color:inherit;text-align:left;min-width:0;padding:5px 8px;cursor:pointer;min-height:0;overflow:hidden}
+.activityGraph .ownerNode{height:44px;background:var(--panel);color:var(--accent);border-color:var(--line)}
 .activityGraph .taskNode{height:44px;margin:3px 0;display:flex;align-items:center;gap:10px}
-.activityGraph button:hover,.activityGraph button[aria-pressed=true]{background:#13312a;border-color:var(--accent)}
-.taskRef{color:var(--blue);font-size:12px;flex:none}
+.activityGraph button:hover,.activityGraph button[aria-pressed=true]{background:var(--raise);border-color:var(--accent)}
+.taskRef{color:var(--amber);font-size:12px;flex:none}
 .taskText{flex:1;min-width:0}.activityGraph strong,.activityGraph small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.taskText strong{font:500 14px/1.33 var(--headline,system-ui)}
-.activityGraph small{margin-top:2px;font-size:11px;color:var(--quiet)}
-.activityGraph small.ciLive{color:var(--accent)}.ciJob{display:block;font-size:12px;color:var(--green);margin-top:6px;overflow-wrap:anywhere}
+.taskText strong{font:500 14px/1.33 var(--mono)}
+.activityGraph small{margin-top:2px;font-size:12px;color:var(--quiet)}
+.activityGraph small.ciLive{color:var(--accent)}.ciJob{display:block;font-size:12px;color:var(--amber);margin-top:6px;overflow-wrap:anywhere}
 .signal{font-weight:bold;color:var(--signal,var(--quiet))}
-.severity-conflict{--signal:var(--red)}.severity-review{--signal:var(--amber)}.severity-overlap{--signal:var(--blue)}
+.severity-conflict{--signal:var(--red)}.severity-review{--signal:var(--warn)}.severity-overlap{--signal:var(--amber)}
 .faded{opacity:.48}.cables{width:100%;height:100%;min-height:0;overflow:visible;align-self:stretch}
-.cables path{fill:none;stroke:#2d6752;stroke-width:1.25;vector-effect:non-scaling-stroke}
+.cables path{fill:none;stroke:var(--line);stroke-width:1.25;vector-effect:non-scaling-stroke}
 .cables .bright{stroke:var(--accent);stroke-width:1.75}
-.cables .edge-conflict{stroke:var(--red)}.cables .edge-review{stroke:var(--amber)}.cables .edge-overlap{stroke:var(--blue)}
+.cables .edge-conflict{stroke:var(--red)}.cables .edge-review{stroke:var(--warn)}.cables .edge-overlap{stroke:var(--amber)}
 .cables path[class^=edge-]{opacity:.32}.cables path.active{stroke-width:2;opacity:1}
 @media(prefers-reduced-motion:no-preference){.cables .active{stroke-dasharray:5 4;animation:stq-flow 2s linear infinite}@keyframes stq-flow{to{stroke-dashoffset:-36}}}
-@media(max-width:600px){.activityGraph{grid-template-columns:23% 9% minmax(0,1fr) 7%}.activityGraph button{padding:4px 5px;font-size:11px}.activityGraph .taskNode{gap:5px}.activityGraph small{font-size:10px}.taskText strong{font-size:12px}.taskRef{font-size:11px}.signal{font-size:10px}}
+@media(max-width:600px){.activityGraph{grid-template-columns:23% 9% minmax(0,1fr) 7%}.activityGraph button{padding:4px 5px;font-size:12px}.activityGraph .taskNode{gap:5px}.activityGraph small{font-size:12px}.taskText strong{font-size:12px}.taskRef{font-size:12px}.signal{font-size:12px}}
 
 #trails:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px;padding:0 20px 16px}
-.agentTrail{--pulse:var(--green,var(--mint));--ash:var(--muted,var(--faint));font:13px/1.45 var(--mono);border-radius:9px;border:1px solid #27493c;background:linear-gradient(110deg,#10241e,#0b1517 80%);padding:14px 17px;overflow-wrap:anywhere;color:var(--ink,var(--txt))}
+.agentTrail{--pulse:var(--green,var(--amber));--ash:var(--muted,var(--quiet));font:13px/1.45 var(--mono);border:1px solid var(--line);background:linear-gradient(110deg,var(--raise),var(--raise) 80%);padding:14px 17px;overflow-wrap:anywhere;color:var(--ink,var(--ink))}
 .agentTrail .trailHead,.agentTrail .trailFocus,.agentTrail .trailStats{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .trailHead{font-size:12px;color:var(--pulse)}
-.agentTrail small,.trailStats,.trailRow time,.trailInfo{color:var(--ash);font:11px/1.45 var(--mono)}
+.agentTrail small,.trailStats,.trailRow time,.trailInfo{color:var(--ash);font:12px/1.45 var(--mono)}
 .trailHead small{flex:none}
 .trailFocus{margin:11px 0 8px}
-.trailFocus strong{font:650 18px/1.27 var(--headline,system-ui)}
+.trailFocus strong{font:650 18px/1.27 var(--mono)}
 .trailFocus strong:before{content:'●';font-size:12px;margin-right:8px;vertical-align:2px}
 .trailFocus.recent,.trailRow.finished b,.trailRow.running b{color:var(--pulse)}
-.trailFocus.wait,.trailRow.approval b{color:var(--amber)}
+.trailFocus.wait,.trailRow.approval b{color:var(--warn)}
 .agentTrail .error,.trailRow.failed b{color:var(--red)}
-.agentTrail .trailStats{justify-content:start;flex-wrap:wrap;gap:5px 14px;padding-bottom:10px;border-bottom:1px solid #294039}
+.agentTrail .trailStats{justify-content:start;flex-wrap:wrap;gap:5px 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .trailRow{display:grid;grid-template-columns:60px 1fr auto;align-items:center;gap:12px;padding:5px 0}
-.trailRow b{font-size:11px;font-weight:500}
+.trailRow b{font-size:12px;font-weight:500}
 .trailEvents{margin-top:6px}
 .trailInfo{display:block;margin-top:6px}
 .activityGraph .linkedAgent{border-left:3px solid var(--accent)}
 @media(min-width:950px){.trailEvents{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr));column-gap:28px}}
-@media(max-width:600px){.agentTrail{margin:12px 0;padding:13px 12px;font-size:12px}.agentTrail .trailStats{gap:5px 9px;font-size:10px}.agentTrail .trailHead{font-size:11px}.trailRow{gap:5px;font-size:11px}.trailRow time,.trailRow b{font-size:10px}.trailFocus strong{font-size:16px}.trailFocus small{flex:none}#trails:not(:empty){padding:0 12px}}
+@media(max-width:600px){.agentTrail{margin:12px 0;padding:13px 12px;font-size:12px}.agentTrail .trailStats{gap:5px 9px;font-size:12px}.agentTrail .trailHead{font-size:12px}.trailRow{gap:5px;font-size:12px}.trailRow time,.trailRow b{font-size:12px}.trailFocus strong{font-size:16px}.trailFocus small{flex:none}#trails:not(:empty){padding:0 12px}}

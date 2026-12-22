@@ -78,7 +78,7 @@ $phones = @($state.Peer.PSObject.Properties.Value | Where-Object {
     $_.OS -eq 'iOS' -and $_.UserID -eq $state.Self.UserID -and $_.UserID -and !$_.Expired -and !$_.Tags
 })
 if (!$phones.Count) {throw 'Open Tailscale on your iPhone, sign in to this account, allow the VPN, then run this launcher again.'}
-Write-Host 'Select your iPhone. That device will be able to read STQueue and enable Pi approvals.'
+Write-Host 'Select your iPhone. That device will be able to read STQueue.'
 for ($i=0; $i -lt $phones.Count; $i++) {
     $display = ([string]$phones[$i].HostName) -replace '[^a-zA-Z0-9_. -]','?'
     Write-Host ("[{0}] {1}  {2}" -f ($i+1),$display,$phones[$i].TailscaleIPs[0])
@@ -116,7 +116,6 @@ try {
     }
     if (!(Test-RemoteMapping (Read-ServeMap) $name)) {throw 'Could not verify private Serve mapping.'}
     Write-Host "Open $url in Safari with Tailscale connected."
-    Write-Host 'History > Failures > Job > AI Inspector > Enable Pi for 1 hour'
     Write-Host 'Run STQueue Remote again after a PC restart. Use Stop STQueue Remote to revoke access.'
 } catch {
     if (!$process.HasExited) {Stop-Process -InputObject $process}

@@ -10,7 +10,6 @@ if (!local&&!tailnet) {
   const scanned=pieces.slice(0,2).join(".");
   if(linkPattern.test(scanned)){
     if(pieces.length===3&&/^[a-f0-9]{64}$/.test(pieces[2])) Decisions.pair(pieces[2]);
-    if(pieces.length===3&&/^pi-[a-f0-9]{64}$/.test(pieces[2]))PhoneAI.pair(pieces[2].slice(3));
     pairing=scanned;
     try{sessionStorage.setItem("stqPair",scanned)}catch{}
     history.replaceState(null,"",location.pathname);
@@ -362,10 +361,6 @@ function openRecord(j,run=false,child=false){
    const d=finding.diagnosis;
    const proof=el("div","finding",row(nameTag(d.title),label(d.confidence==="Pending"?"Pending":d.confidence+" confidence","warn")),
        span("Evidence · "+d.source,"label"),el("p","proof",d.evidence),span("Next check","label"),el("p","",d.next));
-   const ai=finding.ai,answer=ai?.deep||ai?.quick;
-   if(answer)proof.append(span("Local AI · "+(ai.deep?"27B":"9B")+" · verify against evidence","label"),
-      el("p","proof",answer.why),el("p","","Check · "+answer.check));
-   PhoneAI.attach(proof,finding);
    if(d.source!=="pending")proof.append(handoffControl(finding.handoff,finding));
    list.push(proof);
  }
@@ -399,7 +394,7 @@ function stamp(){
  status.textContent=!connected?"Offline":!board?.github_at?"Starting":stale?"Stale":"Live · "+(age<60?age+"s":Math.floor(age/60)+"m")+" ago";
 }
 function unpaired(){
- PhoneAI.reset();Decisions.reset();Catchup.reset();
+ Decisions.reset();Catchup.reset();
  window.Lens?.reset();
  byId("needBell").hidden=true;Attention.reset();Agents.reset();
  connected=false;board=null;stamp();
@@ -429,7 +424,7 @@ async function poll(){
   let r;
   try{r=await fetch("/feed",{cache:"no-store",credentials:"omit",headers:local?{}:{Authorization:"Bearer "+token},signal:control.signal})} finally{clearTimeout(alarm)}
   if(r.status===403){
-    if(tailnet){pairing="";PhoneAI.reset();throw Error("Reconnect")}
+    if(tailnet){pairing="";throw Error("Reconnect")}
     invalid=true;unpaired();return
   }
   if(!r.ok)throw Error("No collector");

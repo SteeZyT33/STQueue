@@ -206,8 +206,12 @@ impl Inbox {
             };
             let at = num(r, "checked") as i64;
             checked = Some(checked.map_or(at, |old: i64| old.min(at)));
-            if t - at > 600 || r["partial"] == true {
-                notes.push(format!("{repo} · PR scan is partial or out of date."))
+            if t - at > 600 {
+                notes.push(format!("{repo} · PR scan is out of date."))
+            } else if r["partial"] == true {
+                notes.push(format!(
+                    "{repo} · PR scan is incomplete. The Conflicts page lists what is missing."
+                ))
             }
             let tasks: BTreeMap<_, _> = list(&r["tasks"])
                 .filter_map(|u| Some((u["pr"].as_u64()?, u)))
@@ -485,7 +489,7 @@ fn recoveries(
         v["url"] =
             format!("https://github.com/{repo}/actions/runs/{run}/attempts/{attempt}").into();
         v["jobs"]=Value::Array(jobs.iter().map(|job|json!({"name":job["job"],"runner":job["runner"],"runner_display":job["runner_display"],"self_hosted":job["self_hosted"],"step":job["step"],
-            "status":job["status"],"id":job["id"],"ai":job["ai"],"run_id":job["run_id"],"attempt":job["attempt"],"diagnosis":job["diagnosis"]["title"],"confidence":job["diagnosis"]["confidence"],
+            "status":job["status"],"id":job["id"],"run_id":job["run_id"],"attempt":job["attempt"],"diagnosis":job["diagnosis"]["title"],"confidence":job["diagnosis"]["confidence"],
             "url":format!("https://github.com/{repo}/actions/runs/{run}/job/{}",num(job,"id"))})).collect());
         // Collapse only high-confidence, identical provider limits on the same revision.
         let cause = txt(d, "title");
