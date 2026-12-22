@@ -1,5 +1,6 @@
 mod artifacts;
 mod attention;
+mod check;
 mod commands;
 mod dashboard;
 mod diagnostics;
@@ -86,6 +87,9 @@ fn config() -> Result<Option<(Config, bool)>, String> {
         reports::cli(&env::args().skip(2).collect::<Vec<_>>())?;
         return Ok(None);
     }
+    if env::args().nth(1).as_deref() == Some("check") {
+        std::process::exit(check::cli(&env::args().skip(2).collect::<Vec<_>>())?);
+    }
     if env::args().nth(1).as_deref() == Some("locate") {
         locator::cli(&env::args().skip(2).collect::<Vec<_>>())?;
         return Ok(None);
@@ -122,6 +126,9 @@ fn config() -> Result<Option<(Config, bool)>, String> {
         match a.as_str() {
             "-h" | "--help" => {
                 println!("A    Agents\nstq agent drift [--json]    Permission changes and reference history\nstq agent preflight --help    Review proposed agent permissions\nstq agent --help    Register agents, inspect check-ins or revoke access");
+                println!(
+                    "stq check --help    Run a command, keep its log and print a short result"
+                );
                 println!("stq reports --help    Preview or manage automatic PR failure comments");
                 println!("stq locate JOB_ID [--json]    Rank likely commits and trace a failed pytest job\nN    Inbox\nstq attention [--json]    Current decisions, blockers and recovery steps");
                 println!("Ctrl+K or F2    Workflow controls\nF3              Worktrees and intent conflicts\nstq worktrees --help    Inspect open PRs, local checkouts and proposed behavior");

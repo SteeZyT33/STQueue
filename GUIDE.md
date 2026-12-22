@@ -4,6 +4,20 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## Unreleased · Local checks
+
+`stq check` runs a command, saves its full output and prints only the result, any failed test names and the last lines of a failure. Agents and scripts can use it in place of the command itself, because it returns the command's exit code. It needs no collector, configuration or GitHub access.
+
+```powershell
+.\stq.exe check -- cargo test
+.\stq.exe check --reuse -- cargo test
+```
+
+- The command always runs unless you add `--reuse`. With `--reuse`, STQueue skips it only if the newest matching run passed in the last 24 hours. The commit, folder, command and program file must match, and the Git checkout must have no local changes. Failures always run again.
+- STQueue cannot see changes to ignored files, environment variables, services or tools that the program starts. Leave `--reuse` off when those matter.
+- Logs and receipts stay in `%LOCALAPPDATA%\STQueue\checks`. They are never sent to the phone viewer or GitHub, and they are not removed automatically. Receipts include the command line, so keep secrets out of arguments.
+- Output appears when the command finishes. The command gets no keyboard input. PowerShell cmdlets and aliases need `pwsh -Command`.
+
 ## v0.35 · Automatic PR reports
 
 From **Inbox → PR reports** on the collector, choose a repository. **Preview only** checks a current failure against GitHub and shows the Markdown without publishing. **Enable for future failures** lets the collector post and update comments on private, same-repository pull requests as the signed-in GitHub account. GitHub can notify subscribers and run comment-triggered automation. Use one publishing collector per repository.
