@@ -75,6 +75,11 @@ const tests={
   async "shows Go build only when everything was checked"(b){
     const page=await open(b,fixture());
     await heading(page,"Go build.");
+    page.data.status.catchup_rev="r2";
+    await heading(page,"No alarms.");
+    assert.match(await page.locator(".bd-clear").textContent(),/Run history is not up to date/);
+    page.data.catchup.revision="r2";
+    await heading(page,"Go build.");
     page.data.status.attention.notes=[api+" · Waiting for the PR scan."];
     await heading(page,"No alarms.");
     page.data.status.runners[0].online=false;

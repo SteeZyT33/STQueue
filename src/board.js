@@ -248,6 +248,7 @@ window.Board=(()=>{
     const all=problems(s,Attention.openItems(d,repo)),main=baseline(s,repos),q=Focus.queue(s,repo);
     const later=Attention.count(d,repo).later,notes=Attention.notesFor(d,repo);
     if(!s.agent_counts)notes.push("Agent alerts are unavailable.");
+    if(history&&history.revision!==s.catchup_rev)notes.push("Run history is not up to date.");
     const done=!stale&&!all.length&&!later&&!main.red.length&&!!history&&q.runners.every(r=>r.online);
     if(!all.some(p=>p.key===picked))picked=all[0]?.key||"";
     if(done)paint("verdict",null);
