@@ -1,6 +1,7 @@
 mod classify;
 mod doctor;
 mod store;
+pub(crate) use classify::strip_ansi;
 pub(crate) use store::carry_forward;
 pub use store::history;
 

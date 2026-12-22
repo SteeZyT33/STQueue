@@ -32,7 +32,7 @@ fn finding(
         signals: vec![],
     }
 }
-fn strip_ansi(line: &str) -> String {
+pub(crate) fn strip_ansi(line: &str) -> String {
     let mut out = String::new();
     let mut chars = line.chars().take(4096).peekable();
     while let Some(c) = chars.next() {
