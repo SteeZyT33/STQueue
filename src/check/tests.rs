@@ -132,6 +132,32 @@ fn reuse_is_opt_in_and_needs_an_identical_recent_pass() {
     assert!(!reused(PASS), "latest run failed");
 }
 #[test]
+fn an_earlier_pass_never_hides_a_later_failure() {
+    let f = Fixture::new();
+    let skipped = || f.run(true, PASS).1.starts_with("PASSED earlier");
+    f.run(false, PASS).0.unwrap();
+    f.run(false, PASS).0.unwrap();
+    assert!(skipped());
+    let newest = f.receipts().iter().map(|(_, r)| r.finished).max().unwrap();
+    // The later run failed and left a file behind that was since removed.
+    f.change(|r| {
+        if r.finished == newest {
+            r.exit_code = Some(1);
+            r.clean = false;
+        }
+    });
+    assert!(!skipped());
+    // Two runs finished at the same moment and one of them failed.
+    let mut fail = true;
+    for (path, mut r) in f.receipts() {
+        r.finished = newest;
+        r.clean = true;
+        r.exit_code = Some(i32::from(std::mem::take(&mut fail)));
+        fs::write(path, serde_json::to_vec(&r).unwrap()).unwrap();
+    }
+    assert!(!skipped());
+}
+#[test]
 fn failures_always_run_again() {
     let f = Fixture::new();
     for runs in 1..=2 {

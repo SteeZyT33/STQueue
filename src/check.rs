@@ -1,13 +1,13 @@
 //! Run one local command, keep its full log and print a short result.
 //! Receipts and logs stay on this PC. No collector, configuration or GitHub access.
-use crate::{diagnostics::strip_ansi, model::now, worktrees::git};
+use crate::{diagnostics::strip_ansi, worktrees::git};
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::{Instant, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 const USAGE: &str = "Usage: stq check [--reuse] -- COMMAND [ARG]...
@@ -17,13 +17,14 @@ The exit code is the command's own.
 
 --reuse  Skip the run if the same command passed in this folder in the last 24 hours.
          Needs a clean checkout at the same commit.";
-const REUSE_FOR: i64 = 24 * 60 * 60;
+const REUSE_FOR: u64 = 24 * 60 * 60 * 1000;
 const TAIL: u64 = 1024 * 1024;
 
 #[derive(Serialize, Deserialize, PartialEq)]
 struct Program {
     path: PathBuf,
     size: u64,
+    // Nanoseconds since 1970.
     modified: u64,
 }
 #[derive(Serialize, Deserialize)]
@@ -35,13 +36,20 @@ struct Receipt {
     commit: Option<String>,
     // No tracked or untracked changes before or after the run, at one commit.
     clean: bool,
-    finished: i64,
+    // Milliseconds, so runs in the same second keep their order.
+    finished: u64,
     seconds: f64,
     exit_code: Option<i32>,
     failed_tests: Vec<String>,
     log: PathBuf,
 }
 
+fn since_1970(t: SystemTime) -> std::time::Duration {
+    t.duration_since(UNIX_EPOCH).unwrap_or_default()
+}
+fn now() -> u64 {
+    since_1970(SystemTime::now()).as_millis() as u64
+}
 fn runnable(path: &Path) -> bool {
     #[cfg(unix)]
     {
@@ -76,8 +84,7 @@ fn program(name: &str, folder: &Path) -> Result<Program, String> {
     let modified = meta
         .modified()
         .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs());
+        .map_or(0, |t| since_1970(t).as_nanos() as u64);
     Ok(Program {
         path,
         size: meta.len(),
@@ -103,16 +110,18 @@ fn previous(store: &Path, want: &Receipt) -> Option<Receipt> {
         .filter_map(|f| serde_json::from_slice::<Receipt>(&fs::read(f.path()).ok()?).ok())
         .filter(|r| {
             r.schema == want.schema
-                && r.clean
                 && r.commit == want.commit
                 && r.folder == want.folder
                 && r.command == want.command
                 && r.program == want.program
         })
-        .max_by_key(|r| r.finished)
+        .max_by_key(|r| (r.finished, r.exit_code != Some(0)))
         .filter(|r| {
-            r.exit_code == Some(0)
-                && (0..REUSE_FOR).contains(&(now() - r.finished))
+            r.clean
+                && r.exit_code == Some(0)
+                && now()
+                    .checked_sub(r.finished)
+                    .is_some_and(|age| age < REUSE_FOR)
                 && r.log.is_file()
         })
 }
@@ -191,7 +200,7 @@ fn check(
         } else if let Some(r) = previous(store, &receipt) {
             say(format!(
                 "PASSED earlier, not run again · {} min ago · {revision}\nLog: {}",
-                (now() - r.finished) / 60,
+                now().saturating_sub(r.finished) / 60_000,
                 r.log.display()
             ));
             return Ok(0);
