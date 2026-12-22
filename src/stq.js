@@ -319,6 +319,14 @@ $("costInfo").onclick=()=>{
   $("costInfo").setAttribute("aria-expanded",String(!details.hidden));
   $("costInfo").textContent=details.hidden?"Details ↓":"Details ↑";
 };
+function showPage(){
+  const live=location.hash==="#live";
+  const detailed=!!location.hash&&!live&&!["#brief","#repositories"].includes(location.hash);
+  const board=!live&&!detailed;
+  document.body.classList.toggle("bd-on",board);
+  $("board").hidden=!board;$("focus").hidden=!live;
+  return {live,detailed};
+}
 function refresh(){
   if(!state)return;
   const filter=$("repo").value;
@@ -335,10 +343,8 @@ function refresh(){
     if(draft)PrHandoff.open(draft);
     else PrHandoff.unavailable();
   }
-  const live=location.hash==="#live";
-  const detailed=!!location.hash&&!live&&!["#brief","#repositories"].includes(location.hash);
+  const {live,detailed}=showPage();
   $("fullDashboard").hidden=!detailed;
-  $("focus").hidden=detailed;
   for(const id of ["briefLink","liveLink","detailsLink"]){
     if(id===(detailed?"detailsLink":live?"liveLink":"briefLink"))$(id).setAttribute("aria-current","page");
     else $(id).removeAttribute("aria-current");
@@ -346,11 +352,19 @@ function refresh(){
   $("inboxLink").href="/attention"+(filter?"#repo="+encodeURIComponent(filter):"");
   const paused=Focus.pausedCount(state,filter);
   $("needCount").textContent=paused?paused+" paused":"";
-  if(!detailed){
+  const inbox=(id,direct)=>{location.href="/attention#"+new URLSearchParams({repo:filter,[direct?"item":"group"]:id})};
+  if(!detailed&&!live){
+    Board.mount($("board"),state,{
+      repo:filter,inbox:id=>inbox(id,true),manage:()=>$("fleetOpen").click(),add:()=>$("repoAdd").click(),
+      live:()=>{location.hash="live"},details:()=>{location.hash="details"}
+    });
+    return;
+  }
+  if(live){
     Focus.mount($("focus"),state,{
-      repo:filter,live,board:()=>{location.hash="live"},job:runInspector.show,
+      repo:filter,live,job:runInspector.show,
       manage:()=>$("fleetOpen").click(),
-      open:(id,direct)=>{location.href="/attention#"+new URLSearchParams({repo:filter,[direct?"item":"group"]:id})}
+      open:inbox
     });
     return;
   }
@@ -417,7 +431,7 @@ async function poll(){
     $("focus").replaceChildren();
     $("needCount").textContent="";
     $("stqMaintStrip").hidden=true;
-    state=null;lastTable="";lastBoard="";Catchup.disconnected();
+    state=null;lastTable="";lastBoard="";Catchup.disconnected();Board.disconnected();
   }
   if((period!==5 || !$("breakdown").hidden) && now()-lastAudit>30)loadAudit();
   setTimeout(poll,document.hidden?10000:2000);
@@ -472,7 +486,7 @@ document.addEventListener("keydown",e=>{
 });
 window.addEventListener("hashchange",()=>{lastTable="";lastBoard="";refresh()});
 window.addEventListener("resize",()=>{if(state&&!$("fullDashboard").hidden)renderMetrics()});
-setInterval(syncClock,1000);poll();
+showPage();setInterval(syncClock,1000);poll();
 
 /* Local PC service manager. No shell, credentials or paths pass through the form. */
 (()=>{

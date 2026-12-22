@@ -14,15 +14,17 @@
 <script src="/catchup.js" defer></script>
 <script src="/handoff.js" defer></script>
 <script src="/inspect.js" defer></script>
+<script src="/board.js" defer></script>
 <script src="/stq.js" defer></script>
 <link rel="stylesheet" href="/repositories.css">
 <script src="/repositories.js" defer></script>
 <link rel="stylesheet" href="/focus.css">
+<link rel="stylesheet" href="/board.css">
 </head>
 <body>
 <header>
   <div class="brand"><img width="34" height="34" src="/stqueue.png" alt="">ST<span>Queue</span></div>
-  <nav class="main-tabs" aria-label="Dashboard"><a href="#" id="briefLink" aria-current="page">Daily brief</a><a href="/attention" id="inboxLink">Inbox<b id="needCount"></b></a><a href="#live" id="liveLink">Live board</a><a href="#details" id="detailsLink">Details</a></nav>
+  <nav class="main-tabs" aria-label="Dashboard"><a href="#" id="briefLink" aria-current="page">Board</a><a href="/attention" id="inboxLink">Inbox<b id="needCount"></b></a><a href="#live" id="liveLink">Live board</a><a href="#details" id="detailsLink">Details</a></nav>
   <details class="fq-tools" id="tools"><summary>Tools</summary>
     <div>
       <a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a>
@@ -149,7 +151,8 @@
 <main>
   <div class="alert" id="alert" hidden></div>
   <button type="button" id="stqMaintStrip" hidden></button>
-  <section id="focus" aria-label="Overview"></section>
+  <section id="board" aria-label="Board"></section>
+  <section id="focus" aria-label="Live board"></section>
   <div id="fullDashboard" hidden>
   <div id="catchup"></div>
   <section class="panel resources" aria-label="Host telemetry">

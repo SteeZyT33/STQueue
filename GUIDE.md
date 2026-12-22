@@ -82,7 +82,7 @@ In the terminal, select a failure under **6 Diagnose**, then press **M** for the
 
 ## v0.26 · Choose how much to see
 
-- **[Daily brief](http://127.0.0.1:47871/)** opens by default. The heading counts paused actions waiting for approval. An access review means a policy deserves attention. A report from a linked conversation still needs verification. When data is stale or sampled, check the notice before acting.
+- **[Board](http://127.0.0.1:47871/)** opens by default. The heading says whether the latest runs on each default branch passed in the last 24 hours and how many problems need you. Runs that name the same failed test appear as one problem. Select a problem for its evidence, last recorded pass and next step. **Go build** appears only when nothing is open and every check had data. When the collector stops, the Board keeps its last snapshot and says so. Type a PR number, a test name, `inbox`, `live`, `details` or `runners` at the `stq>` prompt to jump there.
 - **[Inbox](http://127.0.0.1:47871/attention)** groups failed runs within each repository. High-confidence disk errors stay separate by runner type. Other failures can have different causes. Choose a PR in the diagram or a run in the list for evidence, links, handoff and snooze. Snoozing one reminder for an hour changes only this browser. A waiting approval still counts while snoozed.
 - **[Live board](http://127.0.0.1:47871/#live)** shows registered runner capacity and active jobs, including GitHub-hosted jobs. Those jobs need no local runner slot. Select a job to see its steps and GitHub link. The board reports when counts exceed the displayed sample. **This PC** reports the collector host even when filtering by repository.
 - **[Details](http://127.0.0.1:47871/#details)** keeps the original charts, Catch up, diagnostics, usage, queues and history. **Tools** opens runner management, agents, worktrees, conflict traces, artifacts and releases.
@@ -164,7 +164,7 @@ Copy the relevant settings from `integrations.example.json` to `.local/integrati
 
 ## v0.20 · Releases across repositories
 
-Open **Tools → Releases** from Daily brief. With **All repositories** selected, STQueue shows a page of up to six monitored projects at a time. Pick a row to inspect a project. Use the repository selector to jump to another project. A single configured repository opens directly. **Release review** on a paired phone uses the same read-only data.
+Open **Tools → Releases** from the Board. With **All repositories** selected, STQueue shows a page of up to six monitored projects at a time. Pick a row to inspect a project. Use the repository selector to jump to another project. A single configured repository opens directly. **Release review** on a paired phone uses the same read-only data.
 
 GitHub's designated latest publication has priority. Without that pointer, the detail view shows the most recently published stable release in the sample, if available. Pre-releases, drafts, and Git tags remain separate. Tags without a matching sampled release do not establish a publication date. STQueue groups common version prefixes such as `cli/v1.0`, `api-v2.3`, and `@team/client@3.0.0`. These groups are inferred from tag names. Previous-release comparisons use an earlier published tag in the same group. The exact ref commit is used when available. A moving target branch never establishes which commit shipped.
 
@@ -185,7 +185,7 @@ Views are fetched on demand and cached for three minutes. The overview checks th
 
 ## v0.19.1 · Add a repository
 
-Press **+** on the PC or choose **+ Repo** beside the repository filter in [Daily brief](http://127.0.0.1:47871/#repositories). Enter `owner/repo`, paste an HTTPS GitHub repository URL or browse up to 50 recently pushed repositories using the PC's signed-in GitHub CLI. Selecting a suggestion checks access. Review the repository name, visibility, Actions access and runner count before choosing **Add repository**. A zero runner count is allowed.
+Press **+** on the PC or choose **+ Repo** beside the repository filter in [Board](http://127.0.0.1:47871/#repositories). Enter `owner/repo`, paste an HTTPS GitHub repository URL or browse up to 50 recently pushed repositories using the PC's signed-in GitHub CLI. Selecting a suggestion checks access. Review the repository name, visibility, Actions access and runner count before choosing **Add repository**. A zero runner count is allowed.
 
 STQueue appends the verified repository to the active config and starts monitoring it on the next poll. **View** selects it once the first sync completes. Existing repository selections remain available. Audit history is carried forward to the expanded repository list. Paired phones receive the new repository's activity automatically. Configuration changes are available on the PC only. This does not clone a repository, register a runner, grant permissions or change any workflows.
 
@@ -195,7 +195,7 @@ Starts with `--repo` overrides are read-only. An external settings edit during r
 
 Open **F3 → G** or [Git graph](http://127.0.0.1:47871/worktrees#graph/0) to follow real commit parents. Choose a checkout to highlight its ancestry. Search by branch, PR, subject or SHA, then press Enter to advance. Select a commit to inspect its parents, linked checkouts and recent CI. The graph reads up to 80 commits from HEAD, local worktree tips and their cached base. STQueue checks the origin and leaves the refs untouched. Remote tips outside that history appear separately.
 
-Use **F3 → L**, **Tools → Releases** on Daily brief, or [Release review](http://127.0.0.1:47871/worktrees#review/0) to compare GitHub's latest release with the default branch. Select a tag for release notes and comparisons. Deployment records show the latest attempt per exact environment name, plus an earlier success where available. GitHub status alone cannot verify the running software. Publishing and deployment remain in the existing workflows.
+Use **F3 → L**, **Tools → Releases** on the Board, or [Release review](http://127.0.0.1:47871/worktrees#review/0) to compare GitHub's latest release with the default branch. Select a tag for release notes and comparisons. Deployment records show the latest attempt per exact environment name, plus an earlier success where available. GitHub status alone cannot verify the running software. Publishing and deployment remain in the existing workflows.
 
 Review opens on demand and caches GitHub metadata for three minutes. The sample includes up to 50 recent releases plus the latest pointer and up to five environments from 50 deployments. For each environment it reads the newest status and checks at most two older attempts when needed. Missing permissions, failed lookups and absent records leave evidence gaps.
 
@@ -497,7 +497,7 @@ Use **142 × 34** for eight runners with a second line per job. The minimum is 6
 
 ### Repositories
 
-Use **+ Repo** for additions. For a fresh install, start with [stq.example.json](stq.example.json) or save `{"repos":[]}` as `stq.json` beside the executable and add the first repository from Daily brief. Restart after manual edits. An empty `wsl` string disables the WSL and Docker checks. The configured WSL distribution is checked only if Windows lists it as running.
+Use **+ Repo** for additions. For a fresh install, start with [stq.example.json](stq.example.json) or save `{"repos":[]}` as `stq.json` beside the executable and add the first repository from the Board. Restart after manual edits. An empty `wsl` string disables the WSL and Docker checks. The configured WSL distribution is checked only if Windows lists it as running.
 
 `--config path\to\settings.json` chooses another settings file. Repeated `--repo` arguments override the repository list for one session. `--once` prints a snapshot and active job URLs to standard output and exits. Treat this output as private if your repositories are private.
 

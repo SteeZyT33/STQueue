@@ -216,7 +216,7 @@ window.Attention=(()=>{
  }
  function select(id,repo,asGroup=false){reset();scope=repo||"";selected=id||"";drilling=!!id&&!asGroup}
  function openItems(d,repo){read();return within(d,repo).filter(i=>!saved[i.id])}
- return {mount,count,reset,select,openItems,notesFor};
+ return {mount,count,reset,select,openItems,notesFor,report,snooze:change};
 })();
 if(document.body.classList.contains("needs-page")){
  const root=document.getElementById("needs"),sync=document.getElementById("needSync");
