@@ -2,4 +2,5 @@
 *.cmd text eol=crlf
 *.ico binary
 *.png binary
+*.woff2 binary
 src/mobile/vendor/*.js linguist-vendored

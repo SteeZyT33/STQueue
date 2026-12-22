@@ -206,8 +206,12 @@ impl Inbox {
             };
             let at = num(r, "checked") as i64;
             checked = Some(checked.map_or(at, |old: i64| old.min(at)));
-            if t - at > 600 || r["partial"] == true {
-                notes.push(format!("{repo} · PR scan is partial or out of date."))
+            if t - at > 600 {
+                notes.push(format!("{repo} · PR scan is out of date."))
+            } else if r["partial"] == true {
+                notes.push(format!(
+                    "{repo} · PR scan is incomplete. The Conflicts page lists what is missing."
+                ))
             }
             let tasks: BTreeMap<_, _> = list(&r["tasks"])
                 .filter_map(|u| Some((u["pr"].as_u64()?, u)))

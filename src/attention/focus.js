@@ -39,6 +39,7 @@ window.Focus=(()=>{
   }
   const jobs=i=>i.jobs||i.runs?.flatMap(r=>r.jobs)||[];
   const hosted=j=>!j.self_hosted&&/^GitHub Actions [0-9]+$/.test(j.runner||"");
+  const testOf=i=>jobs(i).find(j=>j.lead?.test)?.lead.test||"";
   const bucket=i=>{
     if(i.kind!=="recovery"||i.source!=="GitHub Actions"||i.runs)return "";
     const js=jobs(i);
@@ -76,10 +77,10 @@ window.Focus=(()=>{
       g.title=rows.length+" "+(task?task+" ":"")+(many?"runs":"run")+" reported disk space errors";
       g.subtitle=join(type==="disk-hosted"?"GitHub-hosted":type==="disk-self"?"Self-hosted":"Runner storage",
         many?(prs.size?n(prs.size,"PR"):""):ref(first),age(time));
-    }else if(many){
-      g.title=n(rows.length,"failed run");
+    }else if(g.test){
+      g.title=g.test.split("::").pop();
       const checks=[...new Set(rows.flatMap(jobs).map(j=>j.name).filter(Boolean))];
-      g.subtitle=join(prs.size&&n(prs.size,"PR"),checks.length===1?checks[0]:"Various checks",age(time));
+      g.subtitle=join(many&&prs.size?n(prs.size,"PR"):ref(first),checks.length===1&&checks[0],age(time));
     }else if(first.source==="GitHub"&&first.title==="Merge requirements pending"){
       g.title=(first.pr?"PR #"+first.pr:"Merge")+" blocked";
       g.subtitle="GitHub hasn’t identified the missing requirement";
@@ -101,8 +102,10 @@ window.Focus=(()=>{
     const map=new Map();
     for(const item of items){
       const type=bucket(item);
-      const key=JSON.stringify([item.repo||"",type,type?"":item.id]);
-      if(!map.has(key))map.set(key,{key,type,rows:[]});
+      // Unrelated failures stay apart. Only runs that name the same test share an entry.
+      const test=type==="failure"?testOf(item):"";
+      const key=JSON.stringify([item.repo||"",type,type.startsWith("disk-")?"":test||item.id]);
+      if(!map.has(key))map.set(key,{key,type,test,rows:[]});
       map.get(key).rows.push(item);
     }
     return [...map.values()].map(describe).sort((a,b)=>a.priority-b.priority);
@@ -117,10 +120,10 @@ window.Focus=(()=>{
   }
   function groupDetail(g,pick){
     const hostedDisk=g.type==="disk-hosted",disk=g.type.startsWith("disk-");
-    const heading=disk?"Same error across runs":"Review each failed run";
+    const heading=disk?"Same error across runs":"Failed runs";
     const summary=hostedDisk?"These jobs reported insufficient space on GitHub-hosted runners. Freeing space on this PC won’t change their capacity.":
       disk?"The jobs reported insufficient space. Check the job volume and temporary storage on each runner.":
-      "These runs belong to the same repository. Their failures may have different causes.";
+      "These runs name the same failed test. Fix it once, then rerun each PR.";
     const panel=el("section","na-detail fq-group",
       div("fq-kicker",g.rows[0].repo),el("h2","",g.title),el("p","fq-explain",summary));
     const diagram=disk&&g.rows.length<=6&&g.rows.every(r=>r.pr)&&new Set(g.rows.map(r=>r.pr)).size===g.rows.length;
@@ -239,9 +242,9 @@ window.Focus=(()=>{
     const active=opt.live;
     const root=div("fq-shell");
     const summary=stale?"Status unconfirmed":approvals?n(approvals,"agent approval")+" waiting":
-      reported?"Approval reported · verify":incomplete?"Partial agent coverage":"No agent approvals waiting";
+      reported?"Approval reported · verify":rows.length?n(rows.length,"item")+(rows.length===1?" needs":" need")+" a look":incomplete?"Partial agent coverage":"No agent approvals waiting";
     const title=active?(stale?"Last known activity":q.running+" "+(q.running===1?"job":"jobs")+" running"):summary;
-    const ok=!stale&&!approvals&&!reported&&!incomplete;
+    const ok=!stale&&!approvals&&!reported&&!incomplete&&!rows.length;
     const head=div("fq-top",el("h2",ok?"":"fq-gold",!active&&icon(ok?"ok":"info"),title));
     if(active)head.append(mono(stale?"Status unconfirmed":q.queued?q.queued+" queued":"Queue clear"));
     else{

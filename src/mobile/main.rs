@@ -262,6 +262,14 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
         Some("/activity.js") => (JS, include_bytes!("../worktrees/activity.js")),
         Some("/activity.css") => ("text/css", include_bytes!("../worktrees/activity.css")),
         Some("/handoff.js") => (JS, include_bytes!("../handoff.js")),
+        Some("/theme.css") => ("text/css", include_bytes!("../theme.css")),
+        Some("/plex-mono-400.woff2") => {
+            ("font/woff2", include_bytes!("../fonts/plex-mono-400.woff2"))
+        }
+        Some("/plex-mono-700.woff2") => {
+            ("font/woff2", include_bytes!("../fonts/plex-mono-700.woff2"))
+        }
+        Some("/vt323.woff2") => ("font/woff2", include_bytes!("../fonts/vt323.woff2")),
         Some("/mobile.css") => ("text/css", include_bytes!("mobile.css")),
         Some("/nacl.js") => (JS, include_bytes!("vendor/nacl-fast.min.js")),
         Some("/manifest.webmanifest") => (

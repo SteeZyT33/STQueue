@@ -141,8 +141,8 @@ window.Catchup=(()=>{
    bins.forEach(([n,f],i)=>{
      const group=svg("g",{}),h=n?Math.max(3,n/max*30):2;
      const tip=svg("title",{});tip.textContent=stamp(start+i*spanTime/24)+" · "+n+" runs · "+f+" failed";
-     group.append(tip,svg("rect",{x:i*6,y:32-h,width:4,height:h,rx:1,fill:n?"#53cfa1":"#365250"}));
-     if(f)group.append(svg("rect",{x:i*6,y:32-h,width:4,height:Math.max(3,h*f/n),rx:1,fill:"#ff9088"}));
+     group.append(tip,svg("rect",{x:i*6,y:32-h,width:4,height:h,rx:1,fill:n?"#5cf08a":"#3a2c10"}));
+     if(f)group.append(svg("rect",{x:i*6,y:32-h,width:4,height:Math.max(3,h*f/n),rx:1,fill:"#ff6b5e"}));
      graph.append(group);
    });
    return graph;
