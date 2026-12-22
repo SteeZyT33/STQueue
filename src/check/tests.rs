@@ -52,8 +52,15 @@ impl Fixture {
     fn run(&self, reuse: bool, command: &[&str]) -> (Result<i32, String>, String) {
         let command: Vec<_> = command.iter().map(|s| s.to_string()).collect();
         let mut out = vec![];
-        let code = check(&command, reuse, &self.repo, &self.store, &mut out);
+        let code = check(&command, reuse, None, &self.repo, &self.store, &mut out);
         (code, String::from_utf8(out).unwrap())
+    }
+    fn run_report(&self, command: &[&str], report: &str) -> String {
+        let command: Vec<_> = command.iter().map(|s| s.to_string()).collect();
+        let mut out = vec![];
+        let report = Some(Path::new(report));
+        check(&command, false, report, &self.repo, &self.store, &mut out).unwrap();
+        String::from_utf8(out).unwrap()
     }
     fn receipts(&self) -> Vec<(PathBuf, Receipt)> {
         fs::read_dir(&self.store)
@@ -201,4 +208,74 @@ test result: FAILED. 1 passed; 1 failed"
             "test_sum (test_math.Sums)"
         ]
     );
+}
+
+#[test]
+fn reads_only_a_junit_report_written_by_this_run() {
+    let f = Fixture::new();
+    let report = r#"<?xml version="1.0"?><testsuites><testsuite>
+        <testcase classname="walls" name="loads"/>
+        <testcase classname="walls" name="height"><failure message="expected 3&#10;got 4">stack</failure></testcase>
+        <testcase name="setup"><error>password=hunter22</error></testcase>
+        </testsuite></testsuites>"#;
+    fs::write(f.repo.join("saved.xml"), report).unwrap();
+    f.commit();
+    fs::remove_file(f.repo.join("saved.xml")).unwrap();
+    // Writes the report, then fails because the second path does not exist.
+    let command = ["git", "checkout-index", "-f", "saved.xml", "missing"];
+    let out = f.run_report(&command, "saved.xml");
+    assert!(
+        out.contains("Failed test: walls::height\n  expected 3\n"),
+        "{out}"
+    );
+    assert!(out.contains("Failed test: setup\n  password=[hidden]\n"));
+    assert!(!out.contains("loads"));
+
+    let out = f.run_report(&["git", "rev-parse", "--verify", "missing"], "saved.xml");
+    assert!(out.contains("JUnit report not used: this run did not write it."));
+    let bad = f.root.join("bad.xml");
+    fs::write(&bad, "<testsuite>").unwrap();
+    assert!(evidence::junit(&bad).is_err());
+}
+#[test]
+fn excerpt_shows_the_first_error_and_the_end() {
+    let mut lines: Vec<_> = (0..60).map(|n| format!("line {n}")).collect();
+    lines[20] = "thread 'a' panicked at src/a.rs:4:5:".into();
+    let text = evidence::excerpt(&lines);
+    assert_eq!(text.len(), 21);
+    assert!(text[0].contains("panicked") && text[10] == "..." && text[20] == "line 59");
+    assert_eq!(evidence::excerpt(&lines[21..]).len(), 20);
+}
+#[test]
+fn masks_likely_secrets_and_keeps_ordinary_text() {
+    let key = format!("ghp_{}", "a1".repeat(18));
+    for (line, expected) in [
+        (format!("using {key}"), "using [hidden]".to_string()),
+        (
+            "DB_PASSWORD=abc run".into(),
+            "DB_PASSWORD=[hidden] run".into(),
+        ),
+        (
+            r#"{"api_key": "abc"}"#.into(),
+            r#"{"api_key": [hidden]"#.into(),
+        ),
+        (
+            "Authorization: Bearer abc.def".into(),
+            "Authorization: Bearer [hidden]".into(),
+        ),
+        (
+            "at https://me:pw@host.test/x".into(),
+            "at https://[hidden]@host.test/x".into(),
+        ),
+    ] {
+        assert_eq!(evidence::redact(&line), expected);
+    }
+    for line in [
+        "test token::tests::parse ... FAILED",
+        "assertion `left == right` failed",
+        "  left: 3",
+        "see https://docs.test/a",
+    ] {
+        assert_eq!(evidence::redact(line), line);
+    }
 }

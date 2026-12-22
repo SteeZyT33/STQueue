@@ -10,13 +10,16 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "Usage: stq check [--reuse] -- COMMAND [ARG]...
+mod evidence;
+
+const USAGE: &str = "Usage: stq check [--reuse] [--junit FILE] -- COMMAND [ARG]...
 
 Runs the command, keeps its full log on this PC and prints a short result.
 The exit code is the command's own.
 
---reuse  Skip the run if the same command passed in this folder in the last 24 hours.
-         Needs a clean checkout at the same commit.";
+--reuse       Skip the run if the same command passed in this folder in the last 24 hours.
+              Needs a clean checkout at the same commit.
+--junit FILE  Read failed test names from the JUnit report that the command writes.";
 const REUSE_FOR: u64 = 24 * 60 * 60 * 1000;
 const TAIL: u64 = 1024 * 1024;
 
@@ -41,6 +44,8 @@ struct Receipt {
     seconds: f64,
     exit_code: Option<i32>,
     failed_tests: Vec<String>,
+    // Short, with likely secrets masked. The log keeps the original text.
+    excerpt: Vec<String>,
     log: PathBuf,
 }
 
@@ -162,6 +167,7 @@ fn failed_tests(lines: &[String]) -> Vec<String> {
 fn check(
     command: &[String],
     reuse: bool,
+    junit: Option<&Path>,
     folder: &Path,
     store: &Path,
     out: &mut impl Write,
@@ -189,6 +195,7 @@ fn check(
         seconds: 0.0,
         exit_code: None,
         failed_tests: vec![],
+        excerpt: vec![],
         log,
     };
     let mut say = |text: String| {
@@ -210,6 +217,8 @@ fn check(
     }
     let output = fs::File::create_new(&receipt.log).map_err(|e| e.to_string())?;
     let errors = output.try_clone().map_err(|e| e.to_string())?;
+    let report = junit.map(|file| folder.join(file));
+    let before = report.as_deref().and_then(evidence::stamp);
     let started = Instant::now();
     let status = Command::new(&receipt.program.path)
         .args(&command[1..])
@@ -234,13 +243,38 @@ fn check(
     } else {
         let lines = tail(&receipt.log).unwrap_or_default();
         receipt.failed_tests = failed_tests(&lines);
+        receipt.excerpt = evidence::excerpt(&lines);
         say(format!("FAILED · {status} · {place}"));
-        for name in &receipt.failed_tests {
-            say(format!("Failed test: {name}"));
+        let mut messages = vec![];
+        if let Some(file) = &report {
+            let after = evidence::stamp(file);
+            let cases = if after.is_none() || after == before {
+                Err("this run did not write it".into())
+            } else {
+                evidence::junit(file)
+            };
+            match cases {
+                Ok(cases) if !cases.is_empty() => {
+                    let cases = cases.into_iter().take(10);
+                    (receipt.failed_tests, messages) = cases.unzip();
+                }
+                Ok(_) => say("The JUnit report lists no failed tests.".into()),
+                Err(e) => say(format!("JUnit report not used: {e}.")),
+            }
         }
-        say("Last lines:".into());
-        for line in &lines[lines.len().saturating_sub(20)..] {
-            say(format!("  {}", line.chars().take(200).collect::<String>()));
+        for (i, name) in receipt.failed_tests.iter().enumerate() {
+            say(format!("Failed test: {}", evidence::redact(name)));
+            if let Some(message) = messages.get(i).filter(|m| !m.is_empty()) {
+                let message = evidence::redact(message);
+                say(format!(
+                    "  {}",
+                    message.chars().take(200).collect::<String>()
+                ));
+            }
+        }
+        say("From the log:".into());
+        for line in &receipt.excerpt {
+            say(format!("  {line}"));
         }
     }
     say(format!("Log: {}", receipt.log.display()));
@@ -261,18 +295,28 @@ pub(crate) fn cli(args: &[String]) -> Result<i32, String> {
         println!("{USAGE}");
         return Ok(0);
     }
-    let (reuse, rest) = match args {
-        [flag, rest @ ..] if flag == "--reuse" => (true, rest),
-        _ => (false, args),
-    };
-    let command = match rest {
-        [dashes, command @ ..] if dashes == "--" && !command.is_empty() => command,
-        _ => return Err(USAGE.into()),
+    let (mut reuse, mut junit, mut rest) = (false, None, args);
+    let command = loop {
+        match rest {
+            [flag, more @ ..] if flag == "--reuse" => (reuse, rest) = (true, more),
+            [flag, file, more @ ..] if flag == "--junit" && file != "--" => {
+                (junit, rest) = (Some(Path::new(file)), more)
+            }
+            [dashes, command @ ..] if dashes == "--" && !command.is_empty() => break command,
+            _ => return Err(USAGE.into()),
+        }
     };
     let folder = env::current_dir().map_err(|e| e.to_string())?;
     let data = env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set. Nothing was run.")?;
     let store = PathBuf::from(data).join("STQueue").join("checks");
-    check(command, reuse, &folder, &store, &mut std::io::stdout())
+    check(
+        command,
+        reuse,
+        junit,
+        &folder,
+        &store,
+        &mut std::io::stdout(),
+    )
 }
 
 #[cfg(test)]

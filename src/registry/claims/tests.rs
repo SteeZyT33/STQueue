@@ -147,6 +147,18 @@ fn expires_stale_and_retry() {
     assert_eq!(state("renew", 2, t + 2), "not_current");
 }
 #[test]
+fn briefs_name_rust_and_unittest_failures() {
+    for (signature, test) in [
+        ("cargo:locator::tests::one", json!("locator::tests::one")),
+        ("unittest:test_a.Sums.test_b", json!("test_a.Sums.test_b")),
+        ("Rust test failure", Value::Null),
+    ] {
+        let status = json!({"diagnostics":{"failures":[
+            {"repo":R,"id":7,"diagnosis":{"category":"Tests","signature":signature}}]}});
+        assert_eq!(locate(&status, R, &json!({"id":7}))["test"], test);
+    }
+}
+#[test]
 fn hosted_storage_is_distinct_from_local_disk_pressure() {
     let status = json!({"diagnostics":{"failures":[
         {"repo":R,"id":1,"self_hosted":false,"runner":"GitHub Actions 123",

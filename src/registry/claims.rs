@@ -80,12 +80,15 @@ fn locate(status: &Value, repo: &str, job: &Value) -> Value {
     };
     let d = &f["diagnosis"];
     let sig = text(d, "signature");
-    let test = sig.strip_prefix("pytest:").filter(|s| {
-        s.len() <= 230
-            && !s.is_empty()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.:".contains(&b))
-    });
+    let test = ["pytest:", "cargo:", "unittest:"]
+        .iter()
+        .find_map(|kind| sig.strip_prefix(kind))
+        .filter(|s| {
+            s.len() <= 230
+                && !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.:".contains(&b))
+        });
     let hosting = |j: &Value| {
         if j["self_hosted"] == true {
             "self-hosted"
