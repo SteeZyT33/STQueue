@@ -6,15 +6,18 @@ STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows ru
 
 ## Unreleased · Local checks
 
-`stq check` runs a command, saves its full output and prints only the result, any failed test names and the last lines of a failure. Agents and scripts can use it in place of the command itself, because it returns the command's exit code. It needs no collector, configuration or GitHub access.
+`stq check` runs a command, saves its full output and prints only the result, any failed test names, the first error and the last lines of a failure. Agents and scripts can use it in place of the command itself, because it returns the command's exit code. It needs no collector, configuration or GitHub access.
 
 ```powershell
 .\stq.exe check -- cargo test
 .\stq.exe check --reuse -- cargo test
+.\stq.exe check --junit report.xml -- npx vitest run --reporter=junit --outputFile=report.xml
 ```
 
 - The command always runs unless you add `--reuse`. With `--reuse`, STQueue skips it only if the newest matching run passed in the last 24 hours. The commit, folder, command and program file must match, and the Git checkout must have no local changes. Failures always run again.
 - STQueue cannot see changes to ignored files, environment variables, services or tools that the program starts. Leave `--reuse` off when those matter.
+- STQueue reads failed test names from Cargo, pytest and unittest output. For other tools, add `--junit FILE` with the JUnit report that the command writes. A report left over from an earlier run is ignored.
+- Printed lines and the excerpt in the receipt mask common token formats, URL logins and values named like a password or token. This is best effort, and the full log keeps the original text.
 - Logs and receipts stay in `%LOCALAPPDATA%\STQueue\checks`. They are never sent to the phone viewer or GitHub, and they are not removed automatically. Receipts include the command line, so keep secrets out of arguments.
 - Output appears when the command finishes. The command gets no keyboard input. PowerShell cmdlets and aliases need `pwsh -Command`.
 
@@ -58,7 +61,7 @@ Open **Inbox** or run `stq agent cases --json` to check who is investigating eac
 
 - STQueue uses the recent failures visible in the Inbox. These cover the last 24 hours on current PR heads and the latest observed default-branch push. Samples can miss older runs, other branches, new pushes or changes between polls. Check freshness when a repository scan is incomplete.
 - One agent session can claim each repository, run and attempt. The database serializes competing requests. The dashboard is a snapshot and may lag by a few seconds. A profile may hold six current claims. Each lasts 15 minutes and can be renewed. A retry has a new attempt number. Superseded cases drop out of the Inbox.
-- The brief includes up to eight failed jobs, a possible pytest location, other matching failures in retained history and a previous passing job when the same workflow, job, branch and PR were observed. **Same test** identifies up to six other open attempts in the same repository that name the same pytest case. Claimed attempts come first so you can coordinate a shared fix. A similar error can have several causes. Hosting distinguishes runner storage problems on GitHub from those on your own hardware.
+- The brief includes up to eight failed jobs, the first recognized pytest, Rust or unittest name, other matching failures in retained history and a previous passing job when the same workflow, job, branch and PR were observed. **Same test** identifies up to six other open attempts in the same repository that name the same pytest case. Claimed attempts come first so you can coordinate a shared fix. A similar error can have several causes. Hosting distinguishes runner storage problems on GitHub from those on your own hardware.
 - The collector uses local rules and history for this feature. It does not send logs to a model, edit source, start a rerun or post to GitHub. The owning agent can use the brief to choose a focused test and prepare a reviewed fix within its own permissions.
 
 ## v0.32.1 · Runner display names
@@ -415,7 +418,7 @@ The report includes the exact commit, attempt, branch, PR when known, runner, fa
 
 The collector evaluates completed failures locally, using deterministic rules. It fetches the exact attempt's job list when a failed run in the local audit is missing job details. A background worker reads the failed job's log with authenticated `gh api`. It scans up to 8 MiB per job and falls back to failure annotations if a log cannot be read. A generic nonzero exit code yields **Inconclusive**. Missing evidence is retried up to three times, at least five minutes apart. The worker shares the collector's GitHub cooldown, backfills up to eight attempts and checks up to 12 logs per batch. The diagnostics worker never re-runs a workflow, changes permissions or sends evidence to a model.
 
-High confidence means an explicit error was found, such as a refused artifact upload due to quota or a Windows privilege error. Test failures get medium confidence because an assertion alone does not identify which component caused it. Recurrence counts use the latest 50 failed jobs, matching within a repository by the first recognized pytest identifier without parameters, or by the detected error kind. A match is a clue for investigation. Scans can miss a failure outside the byte limit or in an unsupported log format.
+High confidence means an explicit error was found, such as a refused artifact upload due to quota or a Windows privilege error. Test failures get medium confidence because an assertion alone does not identify which component caused it. Recurrence counts use the latest 50 failed jobs, matching within a repository by the first recognized pytest, Rust or unittest name without parameters, or by the detected error kind. A match is a clue for investigation. Scans can miss a failure outside the byte limit or in an unsupported log format.
 
 **Runner Doctor** checks current GitHub freshness, runner availability, unmatched self-hosted queues, WSL and Docker service state, estimated Windows/WSL clock offset with probe uncertainty, guest time sync when active, host resource pressure, free memory and collector drive space. It cannot impersonate a runner service account or certify a past execution environment. It never changes the machine.
 
