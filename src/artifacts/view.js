@@ -89,6 +89,7 @@ function summary(list){
     card.setAttribute("aria-pressed",String(i===3?$("ready").checked:!$("ready").checked&&source===card.dataset.pick));
   }
 }
+const runnerLabel=i=>i.source==="local"&&i.family&&i.family!==i.name?i.family:i.runner;
 function storageBreakdown(scope){
   const groups=new Map(),at=state.updated;
   const title=i=>(!$("repo").value?i.repo+" / ":"")+(i.family||i.name);
@@ -137,7 +138,7 @@ function render(){
   storageBreakdown(scope);
   const saved=new Set(scope.filter(i=>i.source==="archive").map(i=>i.repo+"|"+i.id+"|"+i.stamp));
   const filtered=scope.filter(i=>(source==="all"||i.source===source)&&(!$("ready").checked||eligible(i))&&
-    (!query||[i.name,i.repo,i.runner,i.branch,i.sha,i.pr?"#"+i.pr:"",i.run,i.id].join(" ").toLowerCase().includes(query)));
+    (!query||[i.name,i.repo,runnerLabel(i),i.runner,i.branch,i.sha,i.pr?"#"+i.pr:"",i.run,i.id].join(" ").toLowerCase().includes(query)));
   filtered.sort((a,b)=>(a[sort]-b[sort])*(reverse?-1:1));
   page=Math.max(0,Math.min(page,Math.ceil(filtered.length/pageSize)-1));
   const start=page*pageSize,list=filtered.slice(start,start+pageSize);
@@ -161,9 +162,9 @@ function render(){
       if(event.target===tr&&event.key===" "){event.preventDefault();if(!event.repeat)pick.click()}
     });
     cell(tr,pick);
-    cell(tr,node("span",label(i.source),"signal "+(isLocal||archived?"green":"blue")),node("small",archived?"Main pair":i.runner||"Actions"));
+    cell(tr,node("span",label(i.source),"signal "+(isLocal||archived?"green":"blue")),node("small",archived?"Main pair":runnerLabel(i)||"Actions"));
     const name=cell(tr,node("b",i.name),node("small",i.repo));
-    name.title=isLocal?i.runner+" · "+i.name:i.name+" · ID "+i.id;
+    name.title=isLocal?runnerLabel(i)+" · "+i.name:i.name+" · ID "+i.id;
     if(archived)name.title=archiveRoot(i)+"\\"+i.run+" · "+i.stamp+" · copied "+when(i.archived_at,true);
     const url="https://github.com/"+i.repo;
     const ref=i.pr?link("#"+i.pr,url+"/pull/"+i.pr):node("span",i.verified?"PR build":i.branch||"—");
@@ -313,7 +314,7 @@ $("review").onclick=async()=>{
     $("scope").textContent=label(data.source)+" · "+data.repo;
     $("warning").textContent="Permanently delete "+data.count+" verified PR packages ("+bytes(data.bytes)+") from "+label(data.source)+"? This cannot be undone. Copies in the other location stay untouched.";
     $("preview").replaceChildren(...chosen.map(i=>{
-      const row=node("div","");row.append(node("b",i.name+(i.pr?" · #"+i.pr:"")),node("small",(i.runner||"ID "+i.id)+" · Run "+i.run+" · "+when(i.created)+" · "+bytes(i.bytes)));return row;
+      const row=node("div","");row.append(node("b",i.name+(i.pr?" · #"+i.pr:"")),node("small",(runnerLabel(i)||"ID "+i.id)+" · Run "+i.run+" · "+when(i.created)+" · "+bytes(i.bytes)));return row;
     }));
     $("remove").disabled=true;$("typed").value="";$("confirm").showModal();$("typed").focus();
   }catch(e){notice(e.message,true)}

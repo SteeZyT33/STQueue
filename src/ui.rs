@@ -296,6 +296,10 @@ impl Ui {
         if let Some(f) = self.rows().get(self.sel).and_then(|row| row.case) {
             let result = match k {
                 'x' => host::copy(&f.handoff, "Agent handoff"),
+                'm' if f.info["pr"].as_u64().is_some() && f.info["id"].as_u64().is_some() => {
+                    host::open(&format!("http://127.0.0.1:47871/#handoff/{}", f.info["id"]))
+                }
+                'm' => "Select a failure with a pull request".into(),
                 'g' => host::open(f.field("url")),
                 'p' => {
                     if f.field("pr_url").is_empty() {
@@ -311,8 +315,8 @@ impl Ui {
             self.info(result);
             return;
         }
-        if k == 'x' {
-            self.info("Select a failure in 6 Diagnose to copy its handoff");
+        if matches!(k, 'x' | 'm') {
+            self.info("Select a failure in 6 Diagnose for an agent handoff");
             return;
         }
         let res = match self.rows().get(self.sel).and_then(|row| {
@@ -680,14 +684,18 @@ impl Ui {
             format!("{} rows", n)
         };
         if self.web_active {
-            let badge = format!("N Needs You {}", b.attention_count);
+            let badge = if b.paused_agents > 0 {
+                format!("N Inbox {} / {} paused", b.attention_count, b.paused_agents)
+            } else {
+                format!("N Inbox {}", b.attention_count)
+            };
             if w > x + badge.len() + 2 {
                 s.bold(
                     x + 1,
                     2,
                     badge.len(),
                     &badge,
-                    if b.attention_count > 0 { AMBER } else { SUB },
+                    if b.paused_agents > 0 { AMBER } else { SUB },
                 );
                 x += badge.len() + 1;
             }
@@ -837,7 +845,7 @@ impl Ui {
             if self.tab==7{
                 "Ctrl+K commands  ↑↓ select  Enter artifacts  W web  Q quit"
             }else if self.tab==5{
-                "Ctrl+K commands  I details  X copy for agent  G job  P PR"
+                "I details  X copy for agent  M PR handoff  G job  P PR"
             }else if w >= 121 {
                 "Ctrl+K commands  ↑↓ select  I details  G job  P PR  C SHA  Y URL  B repos  + add repo  F fails  U catch up  W web  R refresh  ? help"
             }else if w >= 108 {
@@ -875,7 +883,8 @@ impl Ui {
             if self.tab == 1 || j.runner().is_empty() {
                 j.pool()
             } else {
-                j.runner()
+                &Runner::for_job(&self.board.runners, &j.repo, j.runner(), j.data.runner_id)
+                    .map_or_else(|| j.runner().to_owned(), Runner::display_name)
             }
         } else {
             "-"
@@ -1075,7 +1084,7 @@ impl Ui {
                     1,
                     y,
                     w,
-                    &format!("{}    {}    {}", a.name, a.os, a.status),
+                    &format!("{}    {}    {}", a.display_name(), a.os, a.status),
                     if a.online() { GREEN } else { RED },
                 );
                 s.at(
@@ -1247,7 +1256,7 @@ impl Ui {
             if i == self.sel {
                 s.bg(y, 1, PICK)
             }
-            s.at(1, y, 20, &r.name, TEXT);
+            s.at(1, y, 20, &fit(&r.display_name(), 20, true), TEXT);
             s.at(23, y, 10, &r.os, SUB);
             s.at(
                 35,
@@ -1582,7 +1591,7 @@ impl Ui {
                     f.field("repo"),
                     f.reference(),
                     f.field("branch"),
-                    f.field("runner")
+                    f.runner_display()
                 ),
                 BLUE,
             );
@@ -1622,8 +1631,8 @@ impl Ui {
             "STQueue  /  S. Taylor Queue     ? or Esc to close",
             "1  Runners    2  Waiting    3  History    4  Health",
             "5  GitHub / other active jobs     F  Failures only",
-            "6  Diagnose   X  Copy for agent   7  Doctor   8  Artifacts",
-            "Ctrl+K / F2 Commands   F3 Worktrees   N Needs You   A Agents   B Repos   + Add repo",
+            "6  Diagnose   X  Copy for agent   M  PR handoff   7  Doctor   8  Artifacts",
+            "Ctrl+K / F2 Commands   F3 Worktrees   N Inbox   A Agents   B Repos   + Add repo",
             "Up / Down  Select    I or double-click  Run details",
             "G or Enter  GitHub job    P  Pull request    Y  Copy link",
             "C  Copy commit SHA   W  Open local web dashboard    U  Catch up",
@@ -1654,7 +1663,7 @@ struct Columns {
 }
 impl Columns {
     fn new(w: usize, tab: usize) -> Self {
-        let pr = if w >= 112 {
+        let pr = if w >= 90 {
             24
         } else if w >= 83 {
             18

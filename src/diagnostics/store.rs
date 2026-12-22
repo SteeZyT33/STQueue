@@ -25,6 +25,37 @@ fn decode<T: serde::de::DeserializeOwned>(s: String) -> Result<T> {
         rusqlite::Error::FromSqlConversionFailure(s.len(), rusqlite::types::Type::Text, Box::new(e))
     })
 }
+const FAILURE_SELECT: &str = "SELECT j.details,j.finding,
+              EXISTS(SELECT 1 FROM attempts a WHERE a.repo=j.repo AND a.run=j.run AND a.attempt>j.attempt AND json_extract(a.summary,'$.result')='success')
+              OR EXISTS(SELECT 1 FROM jobs k WHERE k.repo=j.repo AND k.run=j.run AND k.attempt>j.attempt
+                  AND json_extract(k.details,'$.job')=json_extract(j.details,'$.job'))
+             FROM jobs j";
+
+fn failure_row(r: &rusqlite::Row<'_>) -> Result<Failure> {
+    let mut info: Value = decode(r.get(0)?)?;
+    // Keep historical failures visible in Diagnose after their retry leaves the live window.
+    info["superseded"] = r.get::<_, bool>(2)?.into();
+    let text: Option<String> = r.get(1)?;
+    let diagnosis = match text {
+        Some(s) => decode(s)?,
+        None => Finding {
+            category: "Pending".into(),
+            title: "Awaiting scan".into(),
+            confidence: "Pending".into(),
+            evidence: "Reading evidence from GitHub.".into(),
+            next: "Wait for the scan to complete.".into(),
+            source: "pending".into(),
+            signature: String::new(),
+            signals: vec![],
+        },
+    };
+    Ok(Failure {
+        info,
+        diagnosis,
+        ..Failure::default()
+    })
+}
+
 /// Seed the expanded scope without renaming the database in use by running readers.
 pub(crate) fn carry_forward(source: &Path, destination: &Path, repos: &[String]) -> Result<()> {
     if source == destination
@@ -256,41 +287,13 @@ impl Store {
         Ok(())
     }
     pub fn snapshot(&self) -> Result<(Report, Vec<Value>)> {
-        let mut q = self.db.prepare(
-            "SELECT j.details,j.finding,
-              EXISTS(SELECT 1 FROM attempts a WHERE a.repo=j.repo AND a.run=j.run AND a.attempt>j.attempt AND json_extract(a.summary,'$.result')='success')
-              OR EXISTS(SELECT 1 FROM jobs k WHERE k.repo=j.repo AND k.run=j.run AND k.attempt>j.attempt
-                  AND json_extract(k.details,'$.job')=json_extract(j.details,'$.job'))
-             FROM jobs j WHERE j.rowid IN (SELECT item FROM
+        let mut q = self.db.prepare(&format!(
+            "{FAILURE_SELECT} WHERE j.rowid IN (SELECT item FROM
                  (SELECT rowid AS item,row_number() OVER(PARTITION BY repo ORDER BY ended DESC,job DESC) AS pos
                   FROM jobs WHERE failed=1) WHERE pos<=50 ORDER BY pos LIMIT 200)
-             ORDER BY j.ended DESC,j.job DESC",
-        )?;
-        let mut cases = q
-            .query_map([], |r| {
-                let mut info: Value = decode(r.get(0)?)?;
-                // Keep historical failures visible in Diagnose after their retry leaves the live window.
-                info["superseded"] = r.get::<_, bool>(2)?.into();
-                let text: Option<String> = r.get(1)?;
-                let diagnosis = match text {
-                    Some(s) => decode(s)?,
-                    None => Finding {
-                        category: "Pending".into(),
-                        title: "Awaiting scan".into(),
-                        confidence: "Pending".into(),
-                        evidence: "Reading evidence from GitHub.".into(),
-                        next: "Wait for the scan to complete.".into(),
-                        source: "pending".into(),
-                        signature: String::new(),
-                    },
-                };
-                Ok(Failure {
-                    info,
-                    diagnosis,
-                    ..Failure::default()
-                })
-            })?
-            .collect::<Result<Vec<_>>>()?;
+             ORDER BY j.ended DESC,j.job DESC"
+        ))?;
+        let mut cases = q.query_map([], failure_row)?.collect::<Result<Vec<_>>>()?;
         for i in 0..cases.len() {
             let current = &cases[i];
             let matches: Vec<_> = cases
@@ -317,7 +320,7 @@ impl Store {
                     note.push_str(&format!(" across {} PRs", prs.len()))
                 }
                 if runners.len() == 1 && matches.iter().all(|f| !f.field("runner").is_empty()) {
-                    note.push_str(&format!(", all on {}", safe(current.field("runner"))));
+                    note.push_str(", all on the same runner");
                 } else if runners.len() > 1 {
                     note.push_str(&format!(" on {} runners", runners.len()))
                 }

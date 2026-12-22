@@ -150,6 +150,9 @@ impl Detail {
                 self.jobs.push(json!(f))
             }
         }
+        for job in &mut self.jobs {
+            Runner::label_job(&b.runners, job);
+        }
     }
     pub fn incomplete(&self) -> bool {
         self.jobs.is_empty() || self.jobs.iter().all(|j| j.get("steps").is_none())

@@ -1,5 +1,59 @@
 # STQueue agent preflight
 
+## Share CI investigations
+
+Use this feature independently of the file hook. The collector must be running. Use Python 3.9+ on the agent computer. Each runtime gets a separate enrollment for each monitored repository. A CI-enabled profile can read that repository's open case summaries and claim investigations. Keep it outside the checkout and restrict it to the intended account.
+
+### Collector setup
+
+Run these commands in the collector folder. Use a name that another person can recognize in the Inbox. To reuse an existing enrollment for this agent and repository, skip the first line.
+
+```powershell
+.\stq.exe agent enroll claude-laptop --repo team/app --node laptop --provider Claude --location remote
+.\stq.exe agent ci claude-laptop enable
+.\stq.exe agent cases
+```
+
+Use the exact repository spelling from STQueue. For a local agent choose `--location local`. Access starts disabled. To remove CI access and clear that profile's claims, run `stq agent ci claude-laptop disable`. Revoking the entire enrollment also clears its claims. A CI claim is independent of the optional activity check-in. An agent can hold a claim while its general activity report still says pending.
+
+### Agent computer
+
+1. Copy the complete trusted `skills/stqueue-ci` directory into the runtime's skills directory. For Claude Code use `~/.claude/skills/stqueue-ci`. For Codex use `~/.codex/skills/stqueue-ci`. Start a new session for skill discovery.
+2. Transfer the generated profile separately over a private channel. For automatic lookup put it at `~/.stqueue/ci/claude/team/app.json` or `~/.stqueue/ci/codex/team/app.json` with the repository path in lowercase. Use an absolute `--profile` argument for other locations. Never put credentials inside the skill or a repository.
+3. On a second machine, start [one private tunnel](#2-start-one-private-tunnel) for port 47874. Skip the tunnel on the collector. Leave the dashboard and phone ports private.
+4. Test from a trusted directory. Replace the paths and repository with yours. A successful listing returns `"state":"list"`. It does not reserve anything.
+
+```sh
+python -I -B /trusted/stqueue-ci/scripts/stq_ci.py --profile /private/team/app.json --repo team/app list
+```
+
+### Automatic Claude Code pickup
+
+Merge this fragment into your existing Claude Code settings on the agent computer. Substitute absolute trusted paths for the Python interpreter, installed client, private profile and checkout. Quote paths containing spaces inside the command. Use one entry per repository with its own profile and root. Keep existing permission and approval hooks. Start a new session and check that the hook is visible in `/hooks`.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Bash|PowerShell",
+      "hooks": [{
+        "type": "command",
+        "command": "/trusted/python -I -B /trusted/stqueue-ci/scripts/stq_ci.py --profile /private/team/app.json --repo team/app hook --workspace /work/app",
+        "timeout": 15
+      }]
+    }]
+  }
+}
+```
+
+Direct `gh run view 123 --log-failed -R team/app` and `gh run view --job 456 --log -R team/app` calls ask STQueue to claim the current failed attempt before the log read. With no repository flag the working directory must match the configured root. Use explicit `-R` in worktrees. A confirmed competing claim denies only this tool invocation. A successful claim adds the brief to Claude's context. The hook never grants permission. Stale or unreachable coordination gives no ownership guarantee. No shell command is executed by the helper.
+
+Status queries, pipelines, arbitrary shell scripts, browser reads and other integrations are invisible to the hook. Use the [skill](skills/stqueue-ci/SKILL.md) for explicit pickup in those cases. The hook and helper share the Claude session identity, including children using the same session ID. Give independent concurrent investigations distinct sessions. The collector receives a keyed digest of the session and numeric identifiers. It never receives the shell command.
+
+### Try a handoff
+
+For a real investigation, use the installed skill. In a separate session the same request returns `owned` with the investigator's profile ID. A repeated request by the original session refreshes the lease. Use `renew` within ten minutes and `release` when done. Both require the exact attempt. After 15 minutes without renewal another agent may claim it. Closing a terminal does not release immediately. Recheck ownership before editing after an interruption.
+
 ## Connect another computer and pause file actions
 
 The collector stays on collector-host. Each enrolled agent runs a Python 3.9+ client on its own computer. A link to existing activity is observational. A pre-tool hook can also make a supported call wait for a decision. Use a separate enrollment per agent. Keep the client and private profile in a trusted location outside the checkout and protect them from agent edits.
@@ -44,7 +98,7 @@ The first command tests authentication without changing the report. The second p
 
 ### 3. Pair a phone that can decide
 
-Open **STQueue Phone.cmd** on the PC. Join the same trusted private Wi-Fi. Choose **Pair for approvals → Show approval QR** on the PC and scan that code privately. This replaces the previous approval key. The normal QR still only views the dashboard. The decision key lasts for up to one hour or until the viewer session ends. It stays in the current phone tab's memory. Refreshing loses it. Choose **Revoke approval access** on the PC to invalidate it early.
+Open **STQueue Phone.cmd** on the PC. Join the same trusted private Wi-Fi. Choose **Pair for file approvals → Show approval QR** on the PC and scan that code privately. This replaces the previous approval key. The normal QR still only views the dashboard. The decision key lasts for up to one hour or until the viewer session ends. It stays in the current phone tab's memory. Refreshing loses it. Choose **Revoke approval access** on the PC to invalidate it early.
 
 The dashboard loads over HTTP. The feed and decisions use separate authenticated encryption keys. This cannot protect the page itself from active network tampering. Only pair on a trusted network. Anyone with the approval QR can decide pending actions during that window. Review the agent, repository, operation and relative file before tapping **Approve once** and confirming, or **Deny**. No command body or file contents are shown. The dashboard must be open to see incoming requests. There are no background push notifications.
 
@@ -180,7 +234,7 @@ Use the revision returned by the latest report in place of the example numbers. 
 
 Use `--has-secrets` to declare injected credentials without sharing values. Use `--touch` for actions already taken. Repeat `--scope` for intended work. Exact matches on a fresh scope in the same repository create an advisory overlap. Reservation enforcement is separate.
 
-The only check-in route is `POST /v1/report` at `127.0.0.1:47874`. It accepts bearer-authenticated JSON, schema 1, up to 4,096 bytes. Operations are `revision`, `report`, `heartbeat`, `finish` and the file hook’s `check` and `poll`. This endpoint never accepts an approval decision. The endpoint can update only the authenticated ID. Keep the loopback endpoint behind your trusted local machine or approved tunnel. The profile is a bearer credential. If exposed, revoke the profile immediately on the collector PC with `stq agent revoke dev-01`. Revocation deletes its check-ins and history. Existing copies will no longer work.
+The only check-in route is `POST /v1/report` at `127.0.0.1:47874`. It accepts bearer-authenticated JSON, schema 1, up to 4,096 bytes. Operations are `revision`, `report`, `heartbeat`, `finish` and the file hook’s `check` and `poll`. CI-enabled profiles also support an independent `investigation` field with `list`, `claim`, `renew` or `release`. This endpoint never accepts an approval decision. The endpoint can update only the authenticated ID. Keep the loopback endpoint behind your trusted local machine or approved tunnel. The profile is a bearer credential. If exposed, revoke the profile immediately on the collector PC with `stq agent revoke dev-01`. Revocation deletes its check-ins and history. Existing copies will no longer work.
 
 ## Suggested instructions for Codex and Claude
 

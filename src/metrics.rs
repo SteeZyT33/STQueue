@@ -114,7 +114,7 @@ fn pool(b: &Board, os: &str, t: i64) -> Value {
 }
 pub(crate) fn job_info(j: &Job, t: i64) -> Value {
     let (percent, progress, eta) = j.progress(t);
-    json!({"repo":j.repo,"id":j.data.id,"job":j.data.name,"workflow":j.run.flow(),"runner":j.runner(),
+    json!({"repo":j.repo,"id":j.data.id,"job":j.data.name,"workflow":j.run.flow(),"runner":j.runner(),"runner_id":j.data.runner_id,
         "event":j.run.event,"runner_group":j.data.runner_group_name,
         "private":j.run.repository.as_ref().and_then(|r|r.private),
         "self_hosted":j.data.labels.iter().any(|s|s.eq_ignore_ascii_case("self-hosted")),

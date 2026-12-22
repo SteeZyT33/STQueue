@@ -9,11 +9,13 @@
 <link rel="stylesheet" href="/artifacts.css">
 <script src="/inspect.js" defer></script>
 <script src="/artifacts.js" defer></script>
+<link rel="stylesheet" href="/theme.css">
 </head>
-<body>
+<body class="stq">
 <header>
-  <div class="brand"><img width="34" height="34" src="/stqueue.png" alt="">ST<span>Queue</span></div>
-  <nav class="main-tabs" aria-label="Dashboard"><a href="/">Overview</a><a href="/attention">Needs You</a><a href="/agents">Agents</a><a href="/artifacts" aria-current="page">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></nav>
+  <a href="/" class="brand"><img width="34" height="34" src="/stqueue.png" alt="">ST<span>Queue</span></a>
+  <nav aria-label="Dashboard"><a href="/">Board</a><a href="/attention">Inbox</a><a href="/#live">Live board</a><a href="/#details">Details</a></nav>
+<details class="fq-tools"><summary aria-current="page">Artifacts</summary><div><a href="/agents">Agents</a><a aria-current="page" href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a href="/conflicts">Conflicts</a></div></details>
   <div class="spacer"></div>
   <select id="repo" aria-label="Repository"><option value="">All repositories</option></select>
   <a class="api" href="/api/artifacts" target="_blank" rel="noreferrer">{ } API</a>

@@ -62,7 +62,7 @@ const runInspector=(()=>{
       job.open=j===chosen;
       job.classList.toggle("rd-failed",isFailure(j.status));
       const line=node("div",null,"rd-job");
-      line.append(signal(j.status),node("b",j.job),node("span",j.runner||j.pool||"Unassigned","muted"),
+      line.append(signal(j.status),node("b",j.job),node("span",j.runner_display||j.runner||j.pool||"Unassigned","muted"),
         node("span",elapsed(j.duration_s)));
       head.append(line);
       const info=node("div",null,"rd-info");
@@ -127,17 +127,36 @@ const runInspector=(()=>{
     const b=box.getBoundingClientRect();
     if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)box.close();
   });
-  function bind(row,item,files){
+  function record(item,files){
     const rec={...item,run:item.run_id??item.run??item.id,jobId:item.run_id?item.id:null,
       attempt:item.attempt??(item.source==="archive"?1:0),files};
     if(!good(rec.run)||!/^[-\w.]+\/[-\w.]+$/.test(rec.repo)||rec.repo.split("/").some(v=>v==="."||v===".."))return;
+    return rec;
+  }
+  function show(item){
+    const rec=record(item);
+    if(rec)open(rec,document.activeElement);
+  }
+  function bind(row,item,files){
+    const rec=record(item,files);
+    if(!rec)return;
     row.dataset.run=rec.run;
     row.tabIndex=0;row.setAttribute("aria-haspopup","dialog");row.setAttribute("aria-keyshortcuts","Enter");
-    row.title=(row.title?row.title+"\n":"")+"Double-click or press Enter for run details";
+    // Artifact rows and failure buttons already select on a click, so their details need a double-click.
+    const selects=files||row.matches("button");
+    row.title=(row.title?row.title+"\n":"")+(selects?"Double-click":"Click")+" or press Enter for run details";
     const id=[rec.repo,rec.run,rec.attempt,rec.jobId,rec.source,item.id].join("/");
     row.addEventListener("keydown",e=>{
       if(e.target===row && (e.key==="Enter"||e.key==="i")){e.preventDefault();open(rec,row)}
     });
+    row.dataset.row=id;
+    if(!selects){
+      row.addEventListener("click",e=>{
+        const control=e.target.closest("a,input,select,button,label");
+        if(!control&&!window.getSelection()?.toString())open(rec,row);
+      });
+      return;
+    }
     // The live table can be replaced between mouse presses. Require matching IDs even then.
     row.addEventListener("click",e=>{
       const control=e.target.closest("a,input,select,button,label");
@@ -152,5 +171,5 @@ const runInspector=(()=>{
       if((!control||control===row)&&(!previous||previous.row===row)){previous=null;open(rec,row)}
     });
   }
-  return {bind,isFailure};
+  return {bind,isFailure,show};
 })();

@@ -16,7 +16,7 @@ function artifact(id, overrides={}) {
 const items = [
   artifact(1,{created:now-day, verified:false}),
   artifact(2,{created:now-2*day}),
-  artifact(3,{source:"local", stamp:"t", pr:7}),
+  artifact(3,{source:"local", stamp:"t", pr:7,runner:"runner-win",family:"STQ-DEV01-WIN-01"}),
   artifact(4,{repo:readOnly, rid:2, verified:false}),
   artifact(5,{source:"archive",verified:false}),
   ...Array.from({length:112},(_,i)=>artifact(6+i))
@@ -64,6 +64,9 @@ const assets = new Map([
     assert(await review.isDisabled());
     await page.locator("#keepEligible").click();
     assert(await pick(6).isChecked()&&!await pick(2).isChecked());
+    const localRow=pick(3).locator("xpath=ancestor::tr");
+    assert.match(await localRow.innerText(),/STQ-DEV01-WIN-01/);
+    assert.doesNotMatch(await localRow.innerText(),/runner-win/);
     await pick(3).check();
     assert.match(await reason(),/one repository and storage/);
     assert(await review.isDisabled());

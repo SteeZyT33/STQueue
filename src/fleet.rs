@@ -45,6 +45,28 @@ fn machine() -> &'static str {
 fn name(platform: &str, slot: u8) -> String {
     format!("STQ-{}-{platform}-{slot:02}", machine())
 }
+// The legacy cache adapter records a folder, not a GitHub registration.
+// Only map folders explicitly owned by this repository's local profile.
+pub(crate) fn cache_display(repo: &str, rid: u64, folder: &str) -> Option<String> {
+    let project = profiles::current().find(repo).filter(|p| p.id == rid)?;
+    let binding = cache_binding(project, folder)?;
+    Some(name(&binding.platform, binding.slot))
+}
+fn cache_binding<'a>(
+    project: &'a profiles::Project,
+    folder: &str,
+) -> Option<&'a profiles::Binding> {
+    project
+        .runners
+        .iter()
+        .find(|b| match (b.platform.as_str(), b.slot) {
+            ("WIN", 1) => folder == "runner-win",
+            ("WIN", n) => folder == format!("runner-win-{n}"),
+            ("LINUX", n) => folder == format!("runner-{n}"),
+            _ => false,
+        })
+}
+
 pub(crate) fn identity(repo: &str, id: u64, registered: &str, os: &str) -> Option<Identity> {
     let platform = platform(os)?;
     let binding = profiles::current().find(repo).and_then(|p| {
@@ -504,6 +526,23 @@ mod tests {
         assert!(!safe_arg("-NoProfile"));
         assert!(!safe_arg("a b"));
         assert!(!safe_arg("x;foo"));
+    }
+    #[test]
+    fn cache_names_resolve_only_profile_slots() {
+        let mut p = profiles::Project::default();
+        for (platform, slot) in [("WIN", 1), ("WIN", 2), ("LINUX", 1)] {
+            p.runners.push(profiles::Binding {
+                platform: platform.into(),
+                slot,
+                ..Default::default()
+            });
+        }
+        assert_eq!(cache_binding(&p, "runner-win").unwrap().slot, 1);
+        assert_eq!(cache_binding(&p, "runner-win-2").unwrap().slot, 2);
+        assert_eq!(cache_binding(&p, "runner-1").unwrap().platform, "LINUX");
+        for folder in ["runner-win-1", "runner-2", "worker", "runner-01"] {
+            assert!(cache_binding(&p, folder).is_none())
+        }
     }
     #[test]
     fn lifecycle_guards() {

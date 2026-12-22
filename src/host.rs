@@ -220,7 +220,10 @@ fn dashboard_page(url: &str) -> bool {
             | "attention"
             | "#catchup"
             | "#repositories"
-    ) || path.strip_prefix("worktrees#").is_some_and(|key| {
+    ) || path.strip_prefix("#handoff/").is_some_and(|key| {
+        key.parse::<u64>()
+            .is_ok_and(|id| id > 0 && id.to_string() == key)
+    }) || path.strip_prefix("worktrees#").is_some_and(|key| {
         matches!(
             crate::investigation::key(&format!("/{key}")),
             Some(crate::investigation::Key::Graph(_) | crate::investigation::Key::Review(_))
@@ -231,6 +234,7 @@ fn dashboard_page(url: &str) -> bool {
 fn dashboard_links_are_local_and_typed() {
     for path in [
         "worktrees#graph/0",
+        "#handoff/42",
         "worktrees#review/1",
         "#repositories",
         "#catchup",
@@ -241,6 +245,8 @@ fn dashboard_links_are_local_and_typed() {
     }
     for path in [
         "worktrees#graph/../1",
+        "#handoff/0",
+        "#handoff/42?send=1",
         "worktrees#investigate/1/2",
         "worktrees#review/1?secret",
         "api/status",

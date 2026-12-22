@@ -6,21 +6,27 @@
 
 ![Dashboard with four busy Linux and Windows runners, two idle slots, resource charts and recent runs](assets/dashboard.png)
 
-_The web dashboard with simulated job and resource data. The examples use fictional repositories._
+_The Details view with simulated job and resource data. The examples use fictional repositories._
 
 ## A day with STQueue
 
 - **A PR is waiting.** Match its requested labels to idle runners. In **Manage runners → Health**, check whether GitHub and the host agree about the local service.
-- **A build failed overnight.** Open **Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
+- **A build failed overnight.** Open **Inbox** to inspect related errors. For a time window, open **Details → Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
+- **The same test fails on several PRs.** Preview a diagnosis in **Inbox → PR reports**. For private repositories you can opt into one automatic comment per PR with job links, related failures and source evidence where available.
 - **A project needs a new runner.** Save a template for its platform, labels, tools and capacity. Review any host-wide dependency changes before registering a runner for a trusted private repository.
 
-One Rust collector powers the terminal and browser. A paired phone can show progress and handle explicitly enabled agent decisions. GitHub still schedules jobs.
+One Rust collector powers the terminal and browser. A paired phone can show progress. [Connect from outside your home network](GUIDE.md#v031--connect-an-iphone-away-from-home) through Tailscale Serve. File decisions use a separate Wi-Fi pairing. GitHub still schedules jobs.
 
 ## What you can do
 
 | View | Useful for |
 | --- | --- |
-| Overview and history | Follow jobs, estimated completion times, queue pressure, recent failures and recoveries. |
+| Board | See whether the default branch is green, what needs you first and the evidence behind it. |
+| Inbox | See who's investigating, compare similar failures and previous passes, or review a PR handoff. |
+| [Bug locator](GUIDE.md#v034--bug-locator) | Trace a named pytest failure to source lines, rank commits and see which changes were already in the PR base. |
+| [Agent skill](AGENT-PREFLIGHT.md#share-ci-investigations) | Reserve a failed attempt across machines. An optional Claude Code hook catches duplicate log reads. |
+| Live board | Watch running and queued jobs, estimated completion times, runner availability and host load. |
+| Details | Inspect resource history, diagnostics, usage, completed runs and recoveries. |
 | Runner manager | Compare GitHub availability with Windows services and WSL systemd units. Review template requirements, package versions and maintenance actions. |
 | Worktrees | Trace branches, linked PRs, shared files and potential conflicts between agents. |
 | Releases and artifacts | Inspect releases, deployment activity and storage. Local archiving and cleanup require a compatible storage integration. |
@@ -51,7 +57,7 @@ if (!(Test-Path -LiteralPath .\stq.json)) {
 .\stq.exe --serve
 ```
 
-If GitHub CLI needs authentication, run `gh auth login` on your own PC. Keep the collector running. Open [Overview](http://127.0.0.1:47871/) and choose **+ Repo**. Enter a repository as `owner/name`. In a second terminal, use `.\stq.exe --summary` for a compact status report or `.\stq.exe --json` for the full snapshot.
+If GitHub CLI needs authentication, run `gh auth login` on your own PC. Keep the collector running. Open [Board](http://127.0.0.1:47871/) and choose **+ Repo**. Enter a repository as `owner/name`. In a second terminal, use `.\stq.exe --summary` for a compact status report or `.\stq.exe --json` for the full snapshot.
 
 For the interactive terminal, run `.\stq.exe` and press **?** for keys or **W** for the browser. Use **Q** to exit. To enable Linux checks, set `wsl` to the name of a running WSL distribution as shown in [stq.example.json](stq.example.json), then restart the collector. Windows service diagnostics and runner management use PowerShell 7. WSL tools require a running guest with systemd.
 
@@ -61,6 +67,9 @@ In another PowerShell window, check the same data the dashboard uses. A second G
 
 ```powershell
 .\stq.exe doctor
+.\stq.exe agent cases --json
+.\stq.exe locate --help
+.\stq.exe reports status --json
 .\stq.exe --summary | ConvertFrom-Json | Select-Object -ExpandProperty capacity
 (Invoke-RestMethod http://127.0.0.1:47871/api/summary).service_health.rows |
     Select-Object display, status, online, issues
@@ -71,6 +80,8 @@ Keep reports private when they refer to private projects. A healthy service can 
 ## Trust and safety
 
 - Keep the dashboard on loopback. Its snapshots may contain private repository names, branches, workflow details and host information. Never put a token in `stq.json`.
+- **PR reports** is off by default. Enabling a repository authorizes future automatic comments under your signed-in GitHub account. Use one publishing collector per repository. [Review the controls and limits](GUIDE.md#v035--automatic-pr-reports).
+- **Post to PR** uses the signed-in GitHub CLI account. Review the repository, revision, visibility, recipient and exact text. A mention can trigger automation. The phone viewer can copy a draft for GitHub.
 - Use the runner manager only for trusted private workflows. Jobs can run code on the host. Runner registration, package installation, service changes and agent decisions can affect other projects on that machine.
 - Keep local settings, pairing profiles, archives, audit databases and runtime state out of Git. Store agent credentials outside the checkout.
 - This project checks pull requests on GitHub-hosted Windows runners with a read-only token. External contributors need maintainer approval to run workflows. Never test an untrusted fork on a live runner or a computer with production credentials.

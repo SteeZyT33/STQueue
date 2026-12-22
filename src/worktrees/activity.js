@@ -163,7 +163,7 @@ window.Activity=(()=>{
    if(hits.length)link('/conflicts#'+new URLSearchParams({repo:r.repo,branch:t.branch}),'Trace connections ↗');
    detail.append(buttons);
    for(const j of t.ci||[]){
-     const a=node('a','ciJob',(j.runner||'Waiting')+' · '+j.job+' ↗');
+     const a=node('a','ciJob',(j.runner_display||j.runner||'Waiting')+' · '+j.job+' ↗');
      a.href='https://github.com/'+r.repo+'/actions/runs/'+Number(j.run_id)+'/job/'+Number(j.id);
      detail.append(a)
    }

@@ -3,14 +3,16 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conflict trace · STQueue</title>
 <link rel="icon" href="/stqueue.png"><link rel="stylesheet" href="/trace.css">
-<script defer src="/trace.js"></script></head>
-<body>
+<link rel="stylesheet" href="/pr-handoff.css"><script defer src="/handoff.js"></script><script defer src="/pr-handoff.js"></script>
+<script defer src="/trace.js"></script><link rel="stylesheet" href="/theme.css"></head>
+<body class="stq">
 <header><a href="/" class="brand"><img src="/stqueue.png" width="30" height="30" alt="">ST<span>Queue</span></a>
-<nav aria-label="Dashboard"><a href="/">Overview</a><a href="/attention">Needs You</a><a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a aria-current="page" href="/conflicts">Conflicts</a></nav>
+<nav aria-label="Dashboard"><a href="/">Board</a><a href="/attention">Inbox</a><a href="/#live">Live board</a><a href="/#details">Details</a></nav>
+<details class="fq-tools"><summary aria-current="page">Conflicts</summary><div><a href="/agents">Agents</a><a href="/artifacts">Artifacts</a><a href="/worktrees">Worktrees</a><a aria-current="page" href="/conflicts">Conflicts</a></div></details>
 <select id="repo" aria-label="Repository"></select><span id="stamp" role="status">Connecting</span><button id="reload" title="Check for new snapshots">↻ Refresh</button></header>
 <main>
 <div id="banner" hidden></div>
-<div class="heading"><div><p class="tag">STQ / WORKTREES</p><h1>Conflict trace</h1></div>
+<div class="heading"><div><h1>Conflict trace</h1></div>
 <div class="counters" id="counters"></div>
 <div class="topActions"><button id="example">Function example</button><button id="copy">Copy for agent</button></div></div>
 <section class="timepanel"><div class="timehead"><strong>Snapshot history</strong><span id="range"></span><button id="prev" aria-label="Previous snapshot">←</button><button id="next" aria-label="Next snapshot">→</button><button id="live">Latest</button></div><div id="timeline"></div></section>

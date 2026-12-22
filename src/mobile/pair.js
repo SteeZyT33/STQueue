@@ -10,10 +10,10 @@ async function manage(op){
       const img=new DOMParser().parseFromString(await r.text(),"image/svg+xml").documentElement;
       if(img.localName!=="svg")throw Error();
       img.setAttribute("class","qr");code.replaceChildren(img);
-      statusLine.textContent="Approval QR · Scan privately. Replaces previous approval access. Valid for up to one hour.";
+      statusLine.textContent="File approval QR · Scan privately. Replaces previous access of this type. Valid for up to one hour.";
     }else{
       const img=document.createElement("img");img.className="qr";img.alt="Read-only pairing";img.src="/pair.svg";
-      code.replaceChildren(img);statusLine.textContent="Approval access revoked. This code is read-only.";
+      code.replaceChildren(img);statusLine.textContent="File approval access revoked. This code is read-only.";
     }
   }catch{statusLine.textContent="Could not confirm the change. Check the phone viewer on this PC."}
   finally{buttons.forEach(b=>b.disabled=false)}

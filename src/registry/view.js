@@ -12,7 +12,7 @@ window.Agents=(()=>{
  const review=a=>["review","high"].includes(a.access?.risk);
  const site=a=>({local:"Local",remote:"Remote",cloud:"Cloud"})[a.location]||"Unknown";
  const place=a=>el("span","ag-loc "+a.location,site(a));
- const desc=a=>a.source==="observed"?"Linked session":a.health==="fresh"?title(a.state):title(a.health);
+ const desc=a=>a.source==="observed"?"Linked session":a.ci_access&&a.health==="pending"?"CI access · no activity report":a.health==="fresh"?title(a.state):title(a.health);
  const badge=a=>a.pause?.state==="waiting"?span("Paused","ag-risk"):hasDrift(a)?span("Drift","ag-risk "+(danger(a.drift.alert)?"high":"")):review(a)?span("Review","ag-risk "+a.access.risk):a.access?.risk==="unknown"?span("Unverified","ag-muted"):null;
  const hasDrift=a=>!!a.drift?.pending;
  const danger=kind=>["expanded","exposure"].includes(kind);
@@ -161,6 +161,7 @@ window.Agents=(()=>{
    const info=el("div","ag-bio",header,el("p","ag-caption",[a.provider,a.node,desc(a),ago(a.seen)].filter(Boolean).join("  ·  ")));
    if(a.objective)info.append(el("p","ag-objective",a.objective));
    const context=el("div","ag-context",span(a.repo));
+   if(a.ci_access&&a.health!=="pending")context.append(span("CI access"));
    if(a.pr){
      const pr=el("a","","#"+a.pr+" ↗");
      pr.href="https://github.com/"+a.repo+"/pull/"+Number(a.pr);pr.target="_blank";pr.rel="noreferrer noopener";context.append(pr);
@@ -208,7 +209,7 @@ window.Agents=(()=>{
    }
    if(!phone){
      const links=el("div","ag-links");
-     for(const [path,text] of [["/worktrees","Activity map"],["/attention","Needs You"]]){
+     for(const [path,text] of [["/worktrees","Activity map"],["/attention","Inbox"]]){
        const n=el("a","",text+" →");n.href=path;links.append(n)
      }
      body.append(links);

@@ -16,6 +16,8 @@ struct State {
     registry: crate::registry::Registry,
     attention: Arc<Vec<u8>>,
     agents: crate::worktrees::live::Feed,
+    handoffs: crate::handoff::Reviews,
+    reports: crate::reports::Service,
     traces: crate::worktrees::trace::Collector,
     api: crate::github::Client,
     lookup: Arc<Mutex<()>>,
@@ -47,6 +49,7 @@ impl Dashboard {
         let repos = &scope.get();
         let agents = crate::worktrees::live::Feed::start(scope.clone());
         let data = Arc::new(Mutex::new(State {
+            reports: crate::reports::Service::start(api.clone()),
             repositories: crate::repositories::Manager::new(scope.clone(), source),
             fleet: crate::fleet::Manager::new(scope.clone(), wsl),
             registry: crate::registry::Registry::start(scope.clone(), agents.clone()),
@@ -95,12 +98,23 @@ impl Dashboard {
         status["registry"] = registry.compact();
         status["agent_counts"] = status["registry"]["counts"].clone();
         b.agent_count = status["agent_counts"]["total"].as_u64().unwrap_or_default() as usize;
+        b.paused_agents = status["agent_counts"]["paused"]
+            .as_u64()
+            .unwrap_or_default() as usize;
         status["agent_activity"] =
             serde_json::Value::Array(self.data.lock().unwrap().agents.snapshot());
         let changed =
             self.diagnostics
                 .refresh(b, h, self.metrics.archive_runs(), t, &status["capacity"]);
         self.diagnostics.merge_history(&mut status);
+        for field in ["jobs", "waiting"] {
+            for job in status[field].as_array_mut().into_iter().flatten() {
+                crate::model::Runner::label_job(&b.runners, job);
+            }
+        }
+        for runner in status["runners"].as_array_mut().into_iter().flatten() {
+            crate::model::Runner::label_job(&b.runners, &mut runner["job"]);
+        }
         status["catchup_rev"] = b.diagnostics.catchup.revision.clone().into();
         b.usage = b.diagnostics.usage.clone();
         b.usage.add_storage(&b.artifacts);
@@ -111,9 +125,31 @@ impl Dashboard {
             .jobs
             .iter()
             .filter(|j| !j.finished())
-            .map(|j| crate::metrics::job_info(j, t))
+            .map(|j| {
+                let mut job = crate::metrics::job_info(j, t);
+                crate::model::Runner::label_job(&b.runners, &mut job);
+                job
+            })
             .collect();
-        let inbox = self.inbox.update(&status, t, &ongoing);
+        // The runner table omits hosted jobs. Include a bounded sample for the live board.
+        let mut running = Vec::new();
+        let mut totals = serde_json::json!({});
+        for job in &ongoing {
+            let repo = job["repo"].as_str().unwrap_or_default();
+            let active = job["status"] == "in_progress";
+            let key = if active { "running" } else { "waiting" };
+            let count = totals[repo][key].as_u64().unwrap_or_default();
+            totals[repo][key] = (count + 1).into();
+            if active && running.len() < 40 {
+                running.push(job);
+            }
+        }
+        status["running"] = serde_json::json!(running);
+        status["job_totals"] = totals;
+        let mut inbox = self.inbox.update(&status, t, &ongoing);
+        registry.1.publish(&mut inbox, &status, t);
+        let reports = self.data.lock().unwrap().reports.clone();
+        inbox["reporting"] = reports.snapshot(&status);
         b.attention_count = inbox["items"].as_array().map_or(0, Vec::len);
         let mut desktop = inbox.clone();
         self.data.lock().unwrap().agents.desktop_links(&mut desktop);
@@ -146,6 +182,7 @@ impl Dashboard {
         state.attention = attention;
         state.catchup = b.diagnostics.catchup.bytes.clone();
         state.status = Arc::new(bytes);
+        reports.observe(state.status.clone());
         state.summary = Arc::new(serde_json::to_vec(&status).unwrap_or_default());
         if changed || self.last_board != b.updated || state.board.is_empty() || t % 5 == 0 {
             state.diagnostics = Arc::new(serde_json::to_vec(&b.diagnostics).unwrap_or_default());
@@ -340,8 +377,12 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
     let listing;
     let preflight = headers.and_then(|s| local_post(s, "preflight"));
     let reference = headers.and_then(|s| local_post(s, "agent-reference"));
+    let handoff = headers.and_then(|s| local_post(s, "handoff"));
+    let reports = headers.and_then(|s| local_post(s, "pr-reports"));
     if let Some(n) = preflight
         .or(reference)
+        .or(handoff)
+        .or(reports)
         .or_else(|| headers.and_then(|s| local_post(s, "worktree-actions")))
     {
         let mut raw = vec![0; n];
@@ -349,6 +390,16 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
         thread::spawn(move || {
             let result = if preflight.is_some() {
                 crate::registry::preflight::check(&raw, &state.traces)
+            } else if reports.is_some() {
+                crate::reports::handle(&raw, &state.status, &state.api)
+            } else if handoff.is_some() {
+                state.handoffs.handle(
+                    &raw,
+                    &state.status,
+                    &state.api,
+                    &state.agents,
+                    &state.traces,
+                )
             } else if reference.is_some() {
                 crate::registry::drift::review(&raw, &state.registry.full())
             } else {
@@ -455,6 +506,12 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
             "text/html",
             include_bytes!("attention/index.html"),
         ),
+        Some("/focus.js") => (
+            "200 OK",
+            "text/javascript",
+            include_bytes!("attention/focus.js"),
+        ),
+        Some("/focus.css") => ("200 OK", "text/css", include_bytes!("attention/focus.css")),
         Some("/attention.js") => (
             "200 OK",
             "text/javascript",
@@ -530,6 +587,20 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
             include_bytes!(concat!(env!("OUT_DIR"), "/stq-180.png")),
         ),
         Some("/style.css") => ("200 OK", "text/css", include_bytes!("style.css")),
+        Some("/board.js") => ("200 OK", "text/javascript", include_bytes!("board.js")),
+        Some("/theme.css") => ("200 OK", "text/css", include_bytes!("theme.css")),
+        Some("/board.css") => ("200 OK", "text/css", include_bytes!("board.css")),
+        Some("/plex-mono-400.woff2") => (
+            "200 OK",
+            "font/woff2",
+            include_bytes!("fonts/plex-mono-400.woff2"),
+        ),
+        Some("/plex-mono-700.woff2") => (
+            "200 OK",
+            "font/woff2",
+            include_bytes!("fonts/plex-mono-700.woff2"),
+        ),
+        Some("/vt323.woff2") => ("200 OK", "font/woff2", include_bytes!("fonts/vt323.woff2")),
         Some("/catchup.css") => ("200 OK", "text/css", include_bytes!("catchup.css")),
         Some("/lens.js") => ("200 OK", "text/javascript", include_bytes!("lens.js")),
         Some("/lens.css") => ("200 OK", "text/css", include_bytes!("lens.css")),
@@ -540,6 +611,8 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
         Some("/stq.js") => ("200 OK", "text/javascript", include_bytes!("stq.js")),
         Some("/inspect.js") => ("200 OK", "text/javascript", include_bytes!("inspect.js")),
         Some("/handoff.js") => ("200 OK", "text/javascript", include_bytes!("handoff.js")),
+        Some("/pr-handoff.js") => ("200 OK", "text/javascript", include_bytes!("pr-handoff.js")),
+        Some("/pr-handoff.css") => ("200 OK", "text/css", include_bytes!("pr-handoff.css")),
         Some("/api/status") if !state.status.is_empty() => {
             ("200 OK", "application/json", &state.status)
         }
@@ -603,7 +676,7 @@ pub(crate) fn get(path: &str) -> Result<String, String> {
     )
     .map_err(|e| e.to_string())?;
     let mut data = String::new();
-    s.take(if path == "/api/agents" {
+    s.take(if matches!(path, "/api/agents" | "/api/status") {
         64_000_000
     } else {
         4_000_000
@@ -642,6 +715,28 @@ mod tests {
     fn changes_require_exact_same_origin_json_requests() {
         let s=format!("POST /api/artifacts HTTP/1.1\r\nHost: {ADDR}\r\nOrigin: http://{ADDR}\r\nContent-Type: application/json\r\nX-STQueue: artifacts\r\nContent-Length: 20\r\n\r\n");
         assert_eq!(artifact_post(&s), Some(20));
+        let reports = s.replace("artifacts", "pr-reports");
+        assert_eq!(local_post(&reports, "pr-reports"), Some(20));
+        assert_eq!(
+            local_post(
+                &reports.replace("X-STQueue: pr-reports", "X-STQueue: other"),
+                "pr-reports"
+            ),
+            None
+        );
+        let handoff = s.replace("artifacts", "handoff");
+        assert_eq!(local_post(&handoff, "handoff"), Some(20));
+        assert_eq!(
+            local_post(&handoff.replace("Origin:", "Other:"), "handoff"),
+            None
+        );
+        assert_eq!(
+            local_post(
+                &handoff.replace("X-STQueue: handoff", "X-STQueue: artifacts"),
+                "handoff"
+            ),
+            None
+        );
         let tree = s.replace("artifacts", "worktree-actions");
         let repos = s.replace("artifacts", "repositories");
         assert_eq!(local_post(&repos, "repositories"), Some(20));

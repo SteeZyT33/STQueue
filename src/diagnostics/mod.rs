@@ -24,6 +24,11 @@ impl Failure {
     pub fn field(&self, name: &str) -> &str {
         self.info[name].as_str().unwrap_or("")
     }
+    pub fn runner_display(&self) -> &str {
+        self.info["runner_display"]
+            .as_str()
+            .unwrap_or_else(|| self.field("runner"))
+    }
     pub fn reference(&self) -> String {
         self.info["pr"]
             .as_u64()
@@ -34,7 +39,7 @@ impl Failure {
         let d = &self.diagnosis;
         let field = |k: &str| safe(self.field(k)).chars().take(150).collect::<String>();
         format!("STQueue · CI failure · {} {} (attempt {})\nWorkflow / job    {} / {}\nBranch / SHA      {} / {}\nRunner / step     {} / {}\nFinding           {} · {} confidence\nEvidence          {} ({})\nOther matches     {} in recent repository failures\nNext check        {}\n{}",
-        field("repo"),safe(&self.reference()),self.info["attempt"],field("workflow"),field("job"),field("branch"),field("sha"),field("runner"),field("step"),
+        field("repo"),safe(&self.reference()),self.info["attempt"],field("workflow"),field("job"),field("branch"),field("sha"),safe(self.runner_display()),field("step"),
         d.title,d.confidence,d.evidence,d.source,self.similar,d.next,field("url"))
     }
 }
@@ -168,6 +173,10 @@ impl Engine {
         if changed {
             b.diagnostics = self.saved.0.clone();
             b.diagnostics.doctor = checks;
+            for f in &mut b.diagnostics.failures {
+                Runner::label_job(&b.runners, &mut f.info);
+                f.handoff = f.brief();
+            }
         }
         changed
     }

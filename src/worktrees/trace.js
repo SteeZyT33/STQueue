@@ -143,7 +143,7 @@ function card(port,ref,side,kind){
 }
 function circuit(){
   return '<svg class="arc" viewBox="0 0 320 246" preserveAspectRatio="none" aria-hidden="true">'+
-  '<defs><linearGradient id="flow"><stop stop-color="#50f4ac"/><stop offset="0.5" stop-color="currentColor"/><stop offset="1" stop-color="#6ccaff"/></linearGradient></defs>'+
+  '<defs><linearGradient id="flow"><stop stop-color="#ffb224"/><stop offset="0.5" stop-color="currentColor"/><stop offset="1" stop-color="#f4efe2"/></linearGradient></defs>'+
   '<path class="ghost" d="M0 123 C75 123 76 27 160 27 S245 123 320 123 M0 123 C64 123 98 218 160 218 S252 123 320 123"/>'+
   '<path class="wave" d="M0 123 H54 Q67 123 76 110 L93 86 Q101 76 110 88 L132 143 Q140 155 148 135 L160 123 L174 106 Q184 91 190 111 L207 157 Q216 169 224 158 L243 134 Q252 123 266 123 H320"/>'+
   '<path id="wire" d="M0 123 C68 123 63 48 117 84 L160 123 L203 162 C257 198 252 123 320 123"/>'+
@@ -162,6 +162,12 @@ function detail(){
     '<div class="diagram">'+card(e.left,l,0,e.kind)+'<div class="bridge">'+circuit()+'<button class="junction" data-phase="1" aria-label="Inspect connection"><b>'+(f.level==='overlap'?'⇄':'!')+'</b></button><span>'+esc(label)+'</span></div>'+card(e.right,r,1,e.kind)+'</div>'+
     '<div class="steps">'+['01  First change','02  Connection','03  Second change'].map((title,i)=>'<button data-phase="'+i+'">'+title+'</button>').join('')+'</div>'+
     '<div class="explain"><p class="tag" id="question"></p><p id="impact"></p><p class="tag">Suggested check</p><p>'+esc(f.next)+'</p>'+extra+'</div>';
+  if(!isDemo){
+    [l,r].forEach((ref,i)=>{
+      const draft=prDraft({...ref,repo:current.repo,peer:(i?l:r).pr});
+      if(draft)$('focus').querySelector(".p"+i+" .links").append(PrHandoff.button(draft));
+    });
+  }
   setPhase(phase,false);
 }
 let timer;

@@ -15,9 +15,12 @@ pub fn local_catchup() -> Result<String, String> {
 }
 mod disk;
 mod github;
+mod handoff;
 mod host;
 mod inspect;
 mod investigation;
+mod locator;
+mod reports;
 mod repositories;
 mod review;
 pub fn context_path(path: &str) -> bool {
@@ -79,6 +82,14 @@ fn config() -> Result<Option<(Config, bool)>, String> {
         registry::cli(&env::args().skip(2).collect::<Vec<_>>())?;
         return Ok(None);
     }
+    if env::args().nth(1).as_deref() == Some("reports") {
+        reports::cli(&env::args().skip(2).collect::<Vec<_>>())?;
+        return Ok(None);
+    }
+    if env::args().nth(1).as_deref() == Some("locate") {
+        locator::cli(&env::args().skip(2).collect::<Vec<_>>())?;
+        return Ok(None);
+    }
     if env::args().nth(1).as_deref() == Some("attention") {
         attention::cli(&env::args().skip(2).collect::<Vec<_>>())?;
         return Ok(None);
@@ -111,7 +122,8 @@ fn config() -> Result<Option<(Config, bool)>, String> {
         match a.as_str() {
             "-h" | "--help" => {
                 println!("A    Agents\nstq agent drift [--json]    Permission changes and reference history\nstq agent preflight --help    Review proposed agent permissions\nstq agent --help    Register agents, inspect check-ins or revoke access");
-                println!("N    Needs You inbox\nstq attention [--json]    Current decisions, blockers and recovery steps");
+                println!("stq reports --help    Preview or manage automatic PR failure comments");
+                println!("stq locate JOB_ID [--json]    Rank likely commits and trace a failed pytest job\nN    Inbox\nstq attention [--json]    Current decisions, blockers and recovery steps");
                 println!("Ctrl+K or F2    Workflow controls\nF3              Worktrees and intent conflicts\nstq worktrees --help    Inspect open PRs, local checkouts and proposed behavior");
                 println!("stq usage [--json]    Local runner share and estimated GitHub costs");
                 println!("stq archive --help    Review main builds, copy or verify local archives");
@@ -432,6 +444,7 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                     KeyCode::Char(n @ '1'..='8') => ui.change((n as usize) - ('1' as usize)),
                     KeyCode::Char('d' | 'D') => ui.change(5),
                     KeyCode::Char('x' | 'X') => ui.action('x'),
+                    KeyCode::Char('m' | 'M') => ui.action('m'),
                     KeyCode::Tab | KeyCode::Right => ui.change(ui.tab + 1),
                     KeyCode::BackTab | KeyCode::Left => ui.change(ui.tab + TABS.len() - 1),
                     KeyCode::Char('j') | KeyCode::Down => ui.shift(1),
@@ -467,7 +480,7 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                         if ui.web_active {
                             ui.info(host::open("http://127.0.0.1:47871/attention"))
                         } else {
-                            ui.info("Start the local STQueue dashboard to open Needs You.")
+                            ui.info("Start the local STQueue dashboard to open Inbox.")
                         }
                     }
                     KeyCode::Char('w' | 'W') => {

@@ -1,4 +1,5 @@
 //! Opt-in STQueue mobile front end. The agent API remains loopback-only.
+mod tailnet;
 use crypto_secretbox::{
     aead::{Aead, KeyInit},
     Nonce, XSalsa20Poly1305,
@@ -24,6 +25,7 @@ const JSON: &str = "application/json";
 const BIN: &str = "application/octet-stream";
 const DENIED: &[u8] = b"Access denied";
 struct Session {
+    tail: Option<tailnet::Gate>,
     reviewer: Mutex<Option<([u8; 32], Instant)>>,
     ip: Ipv4Addr,
     token: String,
@@ -49,7 +51,11 @@ impl Session {
                 "Supply the PC's private /24 Wi-Fi IPv4 address",
             ));
         }
+        Self::new(ip, None)
+    }
+    fn new(ip: Ipv4Addr, tail: Option<tailnet::Gate>) -> io::Result<Self> {
         Ok(Self {
+            tail,
             reviewer: Mutex::default(),
             ip,
             token: hex(&random::<16>()?),
@@ -58,7 +64,20 @@ impl Session {
         })
     }
     fn origin(&self) -> String {
+        if let Some(t) = &self.tail {
+            return t.host().to_owned();
+        }
         format!("{}:{PHONE}", self.ip)
+    }
+    fn expired(&self) -> bool {
+        self.tail.is_none() && self.start.elapsed() >= SESSION
+    }
+    fn scheme(&self) -> &'static str {
+        if self.tail.is_some() {
+            "https"
+        } else {
+            "http"
+        }
     }
     fn qr(&self) -> io::Result<String> {
         self.code("")
@@ -79,6 +98,9 @@ impl Session {
             .build())
     }
     fn accepts(&self, peer: IpAddr) -> bool {
+        if self.tail.is_some() {
+            return peer == IpAddr::V4(Ipv4Addr::LOCALHOST);
+        }
         matches!(peer,IpAddr::V4(p) if p.octets()[..3]==self.ip.octets()[..3])
     }
     fn encrypt(&self, data: &[u8]) -> io::Result<Vec<u8>> {
@@ -112,7 +134,11 @@ fn route<'a>(request: &'a str, origin: &str, remote: Option<&Session>) -> Option
         match k.to_ascii_lowercase().as_str() {
             "host" if host || value != origin => return None,
             "host" => host = true,
-            "origin" if value != format!("http://{origin}") => return None,
+            "origin"
+                if value != format!("{}://{origin}", remote.map_or("http", Session::scheme)) =>
+            {
+                return None
+            }
             "sec-fetch-site" if !matches!(value, "same-origin" | "none") => return None,
             "authorization" => {
                 if bearer.is_some() {
@@ -127,11 +153,7 @@ fn route<'a>(request: &'a str, origin: &str, remote: Option<&Session>) -> Option
         return None;
     }
     if let Some(s) = remote {
-        if s.start.elapsed() >= SESSION
-            || path == "/connect"
-            || path == "/pair.svg"
-            || path.starts_with("/api/")
-        {
+        if s.expired() || path == "/connect" || path == "/pair.svg" || path.starts_with("/api/") {
             return None;
         }
         if (matches!(path, "/feed" | "/catchup") || stqueue::context_path(path))
@@ -160,19 +182,43 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
             break;
         }
     }
+    let tail = remote.and_then(|s| s.tail.as_ref());
+    if let Some(gate) = tail {
+        if !std::str::from_utf8(&bytes).is_ok_and(|h| gate.allows(h)) {
+            return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
+        }
+    }
     let host = remote.map_or_else(|| LOCAL.to_string(), Session::origin);
     if bytes.starts_with(b"POST ") {
+        let op = if tail.is_some() {
+            "tail-session"
+        } else if local {
+            "pair-review"
+        } else {
+            "decision"
+        };
         let Some(s) = session else {
             return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
         };
         let size = std::str::from_utf8(&bytes)
             .ok()
-            .and_then(|h| control_headers(h, s, local));
+            .and_then(|h| post_headers(h, s, local, op));
         let Some(size) = size else {
             return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
         };
         let mut data = vec![0; size];
         reader.read_exact(&mut data)?;
+        if tail.is_some() {
+            if data == b"view" {
+                return reply(
+                    &mut stream,
+                    "200 OK",
+                    "text/plain",
+                    format!("{}.{}", s.token, hex(&s.key)).as_bytes(),
+                );
+            }
+            return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
+        }
         if local {
             if data == b"revoke" {
                 *s.reviewer.lock().unwrap() = None;
@@ -209,11 +255,21 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
         Some("/preflight.css") => ("text/css", include_bytes!("../registry/preflight.css")),
         Some("/preflight.js") => (JS, include_bytes!("../registry/preflight.js")),
         Some("/preflight.json") => (JSON, include_bytes!("../registry/policy.json")),
+        Some("/focus.js") => (JS, include_bytes!("../attention/focus.js")),
+        Some("/focus.css") => ("text/css", include_bytes!("../attention/focus.css")),
         Some("/attention.js") => (JS, include_bytes!("../attention/view.js")),
         Some("/attention.css") => ("text/css", include_bytes!("../attention/style.css")),
         Some("/activity.js") => (JS, include_bytes!("../worktrees/activity.js")),
         Some("/activity.css") => ("text/css", include_bytes!("../worktrees/activity.css")),
         Some("/handoff.js") => (JS, include_bytes!("../handoff.js")),
+        Some("/theme.css") => ("text/css", include_bytes!("../theme.css")),
+        Some("/plex-mono-400.woff2") => {
+            ("font/woff2", include_bytes!("../fonts/plex-mono-400.woff2"))
+        }
+        Some("/plex-mono-700.woff2") => {
+            ("font/woff2", include_bytes!("../fonts/plex-mono-700.woff2"))
+        }
+        Some("/vt323.woff2") => ("font/woff2", include_bytes!("../fonts/vt323.woff2")),
         Some("/mobile.css") => ("text/css", include_bytes!("mobile.css")),
         Some("/nacl.js") => (JS, include_bytes!("vendor/nacl-fast.min.js")),
         Some("/manifest.webmanifest") => (
@@ -271,18 +327,22 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
     };
     reply(&mut stream, "200 OK", mime, body)
 }
+#[cfg(test)]
 fn control_headers(raw: &str, s: &Session, local: bool) -> Option<usize> {
-    if !raw.ends_with("\r\n\r\n") || s.start.elapsed() >= SESSION {
+    post_headers(
+        raw,
+        s,
+        local,
+        if local { "pair-review" } else { "decision" },
+    )
+}
+fn post_headers(raw: &str, s: &Session, local: bool, op: &str) -> Option<usize> {
+    if !raw.ends_with("\r\n\r\n") || s.expired() {
         return None;
     }
+    let tail = !local && s.tail.is_some();
     let mut lines = raw.lines();
-    if lines.next()?
-        != if local {
-            "POST /pair-review HTTP/1.1"
-        } else {
-            "POST /decision HTTP/1.1"
-        }
-    {
+    if lines.next()? != format!("POST /{op} HTTP/1.1") {
         return None;
     }
     let host = if local { LOCAL.to_owned() } else { s.origin() };
@@ -298,14 +358,16 @@ fn control_headers(raw: &str, s: &Session, local: bool) -> Option<usize> {
         }
     }
     if fields.get("host").copied() != Some(&host)
-        || *fields.get("origin")? != format!("http://{host}")
+        || *fields.get("origin")? != format!("{}://{host}", if tail { "https" } else { "http" })
         || *fields.get("content-type")? != BIN
-        || *fields.get("x-stqueue")? != if local { "pair-review" } else { "decision" }
+        || *fields.get("x-stqueue")? != op
         || fields.contains_key("transfer-encoding")
         || fields
             .get("sec-fetch-site")
             .is_some_and(|v| *v != "same-origin")
-        || (!local && *fields.get("authorization")? != format!("Bearer {}", s.token))
+        || (!local
+            && op != "tail-session"
+            && *fields.get("authorization")? != format!("Bearer {}", s.token))
     {
         return None;
     }
@@ -316,7 +378,7 @@ fn control_headers(raw: &str, s: &Session, local: bool) -> Option<usize> {
         .filter(|n| (1..=512).contains(n))
 }
 fn decision(s: &Session, data: &[u8], apply: impl FnOnce(&[u8]) -> bool) -> Option<Vec<u8>> {
-    if data.len() < 40 || s.start.elapsed() >= SESSION {
+    if data.len() < 40 || s.expired() {
         return None;
     }
     let guard = s.reviewer.lock().ok()?;
@@ -343,10 +405,7 @@ fn decision(s: &Session, data: &[u8], apply: impl FnOnce(&[u8]) -> bool) -> Opti
 fn serve(listener: TcpListener, session: Option<Arc<Session>>, local: bool) -> io::Result<()> {
     let clients = Arc::new(AtomicUsize::new(0));
     listener.set_nonblocking(true)?;
-    while !session
-        .as_ref()
-        .is_some_and(|s| s.start.elapsed() >= SESSION)
-    {
+    while !session.as_ref().is_some_and(|s| s.expired()) {
         match listener.accept() {
             Ok((mut stream, _)) => {
                 if clients.load(Ordering::Relaxed) >= 8 {
@@ -377,13 +436,16 @@ fn serve(listener: TcpListener, session: Option<Arc<Session>>, local: bool) -> i
 fn main() -> io::Result<()> {
     let mut args = env::args().skip(1);
     let ip = match (args.next().as_deref(), args.next(), args.next()) {
+        (Some("--tailscale"), Some(pc), Some(phone)) if args.next().is_none() => {
+            return tailnet::start(pc, phone)
+        }
         (Some("--wifi"), Some(addr), None) => {
             Some(addr.parse::<Ipv4Addr>().map_err(io::Error::other)?)
         }
         (None, None, None) => None,
         _ => {
             return Err(io::Error::other(
-                "Usage: stq-mobile.exe [--wifi PRIVATE_IPV4]",
+                "Usage: stq-mobile.exe [--wifi PRIVATE_IPV4 | --tailscale PC_ID PHONE_ID]",
             ))
         }
     };
@@ -417,12 +479,14 @@ mod tests {
             "/api/diagnostics",
             "/api/status",
             "/api/worktree-actions",
+            "/api/handoff",
             "/api/preflight",
             "/api/agent-reference",
             "/api/worktrees/company/repo",
             "/api/conflicts",
             "/api/catchup",
             "/investigate/123/1",
+            "/locate/99",
             "/graph/0",
             "/review/0",
             "/releases/0",
@@ -443,7 +507,13 @@ mod tests {
         assert_eq!(route(&req, &host, Some(&s)), Some("/feed"));
         let catchup = req.replace("/feed", "/catchup");
         assert_eq!(route(&catchup, &host, Some(&s)), Some("/catchup"));
-        for path in ["/investigate/123/1", "/graph/0", "/review/0", "/releases/0"] {
+        for path in [
+            "/locate/99",
+            "/investigate/123/1",
+            "/graph/0",
+            "/review/0",
+            "/releases/0",
+        ] {
             assert_eq!(
                 route(&req.replace("/feed", path), &host, Some(&s)),
                 Some(path)

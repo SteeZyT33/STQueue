@@ -4,9 +4,94 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## v0.35 · Automatic PR reports
+
+From **Inbox → PR reports** on the collector, choose a repository. **Preview only** checks a current failure against GitHub and shows the Markdown without publishing. **Enable for future failures** lets the collector post and update comments on private, same-repository pull requests as the signed-in GitHub account. GitHub can notify subscribers and run comment-triggered automation. Use one publishing collector per repository.
+
+```powershell
+.\stq.exe reports preview OWNER/REPO 123
+.\stq.exe reports enable OWNER/REPO
+.\stq.exe reports status --json
+.\stq.exe reports disable OWNER/REPO
+```
+
+- New failed jobs qualify by completion time after opt-in, including reruns of old PRs. There is no historical backfill. The collector must be running and able to read a fresh Inbox. Only failures from the last 24 hours qualify.
+- STQueue waits at least 45 seconds to group failures. It verifies the current head, repository identity, open PR, failed job, latest completed workflow attempt and signed-in account with GitHub. Stale, ambiguous and inconclusive results are skipped.
+- Each comment shows up to six findings, with links to the jobs. Reports support named pytest failures and selected high-confidence infrastructure diagnoses. The locator adds a source link only with matching revision evidence. A suggested commit is a lead to reproduce. Separate jobs can have different causes.
+- STQueue updates its own comment for the latest qualifying set. If a retry succeeds on the same head, it can mark the previous report as passed after rechecking all reported workflows. A new head with no qualifying failures may leave the old report in place. Always check the linked SHA.
+- **Recent activity** shows the last outcome for each PR. A write with an uncertain response pauses further posting on that PR until STQueue can verify it. Edits to the comment stop automatic updates. GitHub has no conditional update, so an edit saved in the moment between the last check and an update can be replaced. The earlier text stays in the comment's edit history on GitHub. **Disable reports** stops future publication without removing existing comments. It cannot recall an in-flight request.
+
+The **Post to PR** manual draft, agent claims and paired viewer are separate. Automatic reporting never asks an agent to make changes, starts a rerun or assigns a user.
+
+## v0.34 · Bug locator
+
+In **Inbox** choose a failed pytest job and **Locate bug**. The same action appears in **Investigate** from run history. On the collector, use `stq agent cases --json` to find a job ID, then run `stq locate JOB_ID` or `stq locate JOB_ID --json`. The number identifies one job, distinct from its workflow run ID. For a shared investigation, reserve the run with [the skill](skills/stqueue-ci/SKILL.md) first. Looking up evidence never takes a claim.
+
+The collector reads the selected job log on demand and matches its recorded test to a tracked Python file. It verifies merge parents when the checkout log identifies a PR merge. Otherwise the analysis is labeled **Recorded head**. Follow the file links to the exact revision. A separate local checkout of the monitored repository must be beside the STQueue directory with a matching GitHub origin. Make sure the required Git history and tested objects are present. A missing object or ambiguous filename can prevent attribution.
+
+**How to read the ranking**
+
+- A traceback line is observed in the job. Fixtures and possible calls come from a limited scan of the named test file. Dynamic dispatch, parameter values and complete cross-module call graphs are outside this scan.
+- Each candidate is the most recent Git edit of a relevant line. The strongest site determines its score. Traceback frames weigh more than test definitions. Membership outside the base or after a verified passing ancestor adds evidence. Many old lines from a single commit do not add up to many votes. Scores are relative, with no probability interpretation.
+- For a Unix socket length error the locator looks for a sourced shell script setting a matching temporary directory. If the test binds a literal socket filename, the longest observed fixture directory plus that filename gives an estimate. A matching script with an overlong estimate is a strong lead. Verify it with a shorter temporary directory and an unchanged test.
+- The report shows at most 40 distinct failed test names from the matching file. Source attribution depends on the available traceback, local history and recognizable Python syntax. Reproduce the issue before proposing a fix.
+
+The collector accepts only job IDs in its monitored failures snapshot at `GET /api/locate/JOB_ID`. Reports are cached in memory for ten minutes. They include repository-relative source links, identifiers and line history. Raw logs, file contents, full host paths and assertion values stay out of the report. The locator never executes repository code, switches branches, fetches Git objects, edits files, posts comments or retries workflows. Use the updated paired phone viewer to review the same results remotely.
+
+## v0.33 · Shared CI investigations
+
+Open **Inbox** or run `stq agent cases --json` to check who is investigating each failed run. The [agent setup guide](AGENT-PREFLIGHT.md#share-ci-investigations) covers the skill, private forwarding and optional Claude Code hook. The same claims appear in the phone Inbox with the updated viewer.
+
+- STQueue uses the recent failures visible in the Inbox. These cover the last 24 hours on current PR heads and the latest observed default-branch push. Samples can miss older runs, other branches, new pushes or changes between polls. Check freshness when a repository scan is incomplete.
+- One agent session can claim each repository, run and attempt. The database serializes competing requests. The dashboard is a snapshot and may lag by a few seconds. A profile may hold six current claims. Each lasts 15 minutes and can be renewed. A retry has a new attempt number. Superseded cases drop out of the Inbox.
+- The brief includes up to eight failed jobs, a possible pytest location, other matching failures in retained history and a previous passing job when the same workflow, job, branch and PR were observed. **Same test** identifies up to six other open attempts in the same repository that name the same pytest case. Claimed attempts come first so you can coordinate a shared fix. A similar error can have several causes. Hosting distinguishes runner storage problems on GitHub from those on your own hardware.
+- The collector uses local rules and history for this feature. It does not send logs to a model, edit source, start a rerun or post to GitHub. The owning agent can use the brief to choose a focused test and prepare a reviewed fix within its own permissions.
+
+## v0.32.1 · Runner display names
+
+STQueue uses the machine, operating system and slot in a name such as `STQ-DEV01-WIN-01`. Live cards, history, run details, failure handoffs, health checks, worktree activity and local cache summaries share these labels. A configured runner can keep its original GitHub registration and service name. Find those identifiers in **Manage runners** when comparing STQueue with GitHub or Windows Services.
+
+Job records keep `runner` for the GitHub name and add `runner_display` when an alias applies. STQueue checks the job's repository, runner name and registration ID when available. Older records without an ID require a unique match in that repository. Hosted and unmatched jobs retain their original names. Local package cleanup still uses the original cache directory.
+
+## v0.31 · Connect an iPhone away from home
+
+**STQueue Remote.cmd** runs a dedicated viewer behind [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). The Wi-Fi viewer and its pairing codes still work separately. Only use a trusted PC account and a phone you control.
+
+1. Install [Tailscale for iOS](https://tailscale.com/docs/install/ios). Sign in and allow the VPN. On the PC, launch **STQueue Remote.cmd**. It offers to install the [Windows client](https://tailscale.com/docs/install/windows) if necessary. Use the same personal Tailscale login on both devices.
+2. Confirm the intended iPhone by name and Tailscale address. A connected device in the selected account can be enrolled even when it is currently away. Select only a personal, untagged iOS device. This grants that device access to the mobile dashboard, including CI data.
+3. Review the private URL before enabling HTTPS. The certificate can publish the PC's full Tailscale DNS name in [certificate transparency logs](https://tailscale.com/docs/how-to/set-up-https-certificates). Rename the PC in Tailscale first if that name is sensitive. Enable MagicDNS and HTTPS in your tailnet if prompted. The launcher refuses a conflicting Serve or Funnel route on port 8443.
+4. With Tailscale connected on the phone, open the printed HTTPS URL in Safari. Turn Wi-Fi off temporarily to test cellular access. You can save the site to your Home Screen. If access fails, check that both devices are connected and tailnet policy permits the phone to reach the PC on TCP 8443.
+The remote viewer has no file approvals, PC pairing, admin controls or desktop API routes.
+
+Keep the PC awake. Leave the collector, remote viewer and Tailscale running. If you restart the PC, relaunch **STQueue Remote.cmd** and select your phone again. To remove access, use **Stop STQueue Remote.cmd**. It stops this viewer and removes the matching Serve mapping if it can verify it. Check `tailscale serve status` if the PC was disconnected. For a lost phone also remove the device from Tailscale.
+
+The new backend binds to `127.0.0.1:47874` only. It checks forwarded HTTPS host, identity and source address against the selected phone and PC node IDs in Tailscale status. Identity lookups are cached for up to 15 seconds. A change to the DNS name or addresses may require restarting setup. The loopback interface is trusted. Never forward the PC dashboard, pairing listener, agent API or Wi-Fi viewer through Serve. Do not enable Funnel.
+
+## v0.27 · Hand off a PR
+
+Choose an individual PR item in **Inbox** or a failure in **Details → Failures**. **Copy for agent** keeps the full report on your clipboard. **Post to PR…** opens a separate draft for one PR. The default draft uses identifiers, fixed diagnostic labels and GitHub links. Review any text you add for sensitive information.
+
+- Choose **Comment only** for a regular conversation comment.
+- Choose **Mention PR author** to address the account that opened the PR. A shared account may represent several agents. When a unique local Codex thread matches the repository, branch and PR, its link appears separately in the preview.
+- Choose **Mention agent or user** and enter the exact handle configured by your repository. The mention goes at the start of the comment. It can trigger a workflow or incur costs. Delivery to a specific session depends on that integration.
+- **Comment and add assignee** adds one eligible GitHub account and preserves existing assignees. **Add assignee only** skips the comment. If the comment succeeded but assignment was unconfirmed, check the PR before using this second option.
+
+Choose **Review handoff** to check the repository visibility, account, target and final text. The preview makes read requests only. The final action uses GitHub CLI credentials and requires the relevant repository permissions. STQueue checks the open PR head and sender again before sending. The preview expires after two minutes and can be submitted once. If confirmation is missing, check GitHub before retrying.
+
+In the terminal, select a failure under **6 Diagnose**, then press **M** for the local draft or **X** to copy. From **Worktrees**, use the control on an individual PR. In **Conflict trace**, choose the relevant side. On a paired phone, choose **Copy PR draft** and open the PR to review and post in GitHub. The phone server has no handoff write route.
+
+## v0.26 · Choose how much to see
+
+- **[Board](http://127.0.0.1:47871/)** opens by default. The heading says whether the latest runs on each default branch passed in the last 24 hours and how many problems need you. Runs that name the same failed test appear as one problem. Select a problem for its evidence, last recorded pass and next step. **Go build** appears only when nothing is open and every check had data. When the collector stops, the Board keeps its last snapshot and says so. Type a PR number, a test name, `inbox`, `live`, `details` or `runners` at the `stq>` prompt to jump there.
+- **[Inbox](http://127.0.0.1:47871/attention)** lists each failure once. Runs that name the same failed test share one entry, and so do high-confidence disk errors on the same runner type. Choose an entry, then a run or PR in it, for evidence, links, handoff and snooze. Snoozing one reminder for an hour changes only this browser. A waiting approval still counts while snoozed.
+- **[Live board](http://127.0.0.1:47871/#live)** shows registered runner capacity and active jobs, including GitHub-hosted jobs. Those jobs need no local runner slot. Select a job to see its steps and GitHub link. The board reports when counts exceed the displayed sample. **This PC** reports the collector host even when filtering by repository.
+- **[Details](http://127.0.0.1:47871/#details)** keeps the original charts, Catch up, diagnostics, usage, queues and history. **Tools** opens runner management, agents, worktrees, conflict traces, artifacts and releases.
+
+In the **Rust terminal**, press **W** for the browser or **N** for the grouped Inbox. The terminal shows the collector’s item count before browser snoozes. Amber on the Inbox shortcut indicates a paused agent. On a paired phone, choose **Home** for Daily brief, Live board and Details. Tap the bell for Inbox. Only the approval-enabled pairing can decide a paused action.
+
 ## v0.25 · Read job history across days
 
-In the desktop and terminal views, **Ended** and **Created** use local time in `MM/DD HH:MM` format. The same convention appears in the completed runs list, recent failures and each idle runner’s last job. Double-click a completed run for the year and seconds. **Run** and **Wait** remain durations. Live rows still show estimated time left.
+In the desktop and terminal views, **Ended** and **Created** use local time in `MM/DD HH:MM` format. The same convention appears in the completed runs list, recent failures and each idle runner’s last job. Select a completed run for the year and seconds. **Run** and **Wait** remain durations. Live rows still show estimated time left.
 
 ## v0.24 · Install missing template tools
 
@@ -30,7 +115,7 @@ Type the displayed phrase, choose **Review on PC** and confirm in the native des
 
 ## v0.23 · Runner templates and service health
 
-Open [Overview](http://127.0.0.1:47871/) → **Manage runners** on the local PC.
+Open [Live board](http://127.0.0.1:47871/#live) → **Manage runners** on the local PC.
 
 * **Templates** shares a library across monitored repositories. Create a template or duplicate a Linux or Windows base. Name it, choose up to five extra GitHub labels, select required system tools, and enter minimum free disk and available RAM in whole GiB. Zero disables that threshold. Save, edit, duplicate or delete here. Detach linked comparisons before deleting or changing platform.
 * Choose **Use for install**, verify the intended private repository, slot and labels in **Services**, then review. A custom template needs a fresh, passing host check at review and confirmation. New installations add the template labels alongside `stq-linux` or `stq-win`. STQ keeps a comparison for the repository ID and registered name after a successful install. Base installs retain the existing defaults. Label choices can change which workflows GitHub routes to this computer.
@@ -40,7 +125,7 @@ Open [Overview](http://127.0.0.1:47871/) → **Manage runners** on the local PC.
 
 ## v0.22 · Runner maintenance
 
-Go to [Overview](http://127.0.0.1:47871/) → **Manage runners** → **Maintenance**. This panel shows host headroom and queued jobs that match local registrations across monitored repositories. A job needs a matching repository and every requested label. GitHub controls dispatch, runner groups and eligibility. An unmatched job can be intended for a GitHub-hosted runner.
+Go to [Live board](http://127.0.0.1:47871/#live) → **Manage runners** → **Maintenance**. This panel shows host headroom and queued jobs that match local registrations across monitored repositories. A job needs a matching repository and every requested label. GitHub controls dispatch, runner groups and eligibility. An unmatched job can be intended for a GitHub-hosted runner.
 
 Automatic changes start **off**. Select a repository, or explicitly include all repositories on this PC. Review the exact registration list, type the confirmation, then approve the desktop prompt. Each approval covers up to 32 listed runners for up to eight hours. A runner may belong to only one session. Adding a repository or installing a runner cannot expand an existing approval. Native Windows services may require Windows administrator approval for each change. Session approval grants no installation, removal, registration or routing rights.
 
@@ -54,13 +139,13 @@ Automatic changes start **off**. Select a repository, or explicitly include all 
 
 For competing starts, queued work gets priority, followed by fewer busy local runners, least recently granted capacity, then longer wait. STQ makes one change at a time. Automatic starts and balancing have a one-minute cooldown. Existing manual choices and repository boundaries remain in force. This policy cannot move a registration between repositories or guarantee GitHub's queue order.
 
-The collector requires two distinct observations at least ten seconds apart and pauses on stale, incomplete or failed GitHub polls. The service helper rechecks GitHub identity, idle state and local ownership. A failed change or eight changes for one runner pauses its rule. Under **Change history on this PC**, check the outcome before retrying. Host headroom uses the same CPU, disk and memory thresholds as Overview, independently of how many runners are idle.
+The collector requires two distinct observations at least ten seconds apart and pauses on stale, incomplete or failed GitHub polls. The service helper rechecks GitHub identity, idle state and local ownership. A failed change or eight changes for one runner pauses its rule. Under **Change history on this PC**, check the outcome before retrying. Host headroom uses the same CPU, disk and memory thresholds as Details, independently of how many runners are idle.
 
 **End session** cancels future changes. Ending a session, expiration or restarting STQ leaves services in their current states. Sessions and the record of parked runners are held in memory. After a collector restart, use **Services → Start** for a stopped runner. Host startup may start services automatically. Phone Health and the local `maintenance` field of `/api/status` and `/api/summary` expose read-only status. Only the PC dashboard can submit a change.
 
 ## v0.21 · Multiple repositories and runner management
 
-Open [Overview](http://127.0.0.1:47871/) and choose **Manage runners** above the runner table. Select a private repository, choose Linux (WSL2) or Windows and review an unused machine slot. Check the repository, generated name and routing label. Type the displayed name, confirm on the desktop, then approve Windows elevation for native services. Changes run one at a time. If you close the panel during a change, reopen it for the result and recent change history. The helper records completed attempts in `.local/fleet-events.jsonl`. The paired phone shows status only.
+Open [Details](http://127.0.0.1:47871/#details) and choose **Manage runners** above the runner table. Select a private repository, choose Linux (WSL2) or Windows and review an unused machine slot. Check the repository, generated name and routing label. Type the displayed name, confirm on the desktop, then approve Windows elevation for native services. Changes run one at a time. If you close the panel during a change, reopen it for the result and recent change history. The helper records completed attempts in `.local/fleet-events.jsonl`. The paired phone shows status only.
 
 - A runner is installed for **one trusted private repository**. Monitoring another repository never grants it compute access. Require admin access on GitHub. The current manager needs a complete fleet of at most 100 registrations in that repository.
 - The PC needs GitHub CLI signed into github.com, PowerShell 7 under Program Files and the matching bundled `src/fleet/manage.ps1` alongside this build. For Linux, configure a running systemd WSL2 distribution with x86-64, Python, curl, runuser and runner prerequisites. Windows uses x64. STQ verifies GitHub's package SHA-256 before extraction.
@@ -79,7 +164,7 @@ Copy the relevant settings from `integrations.example.json` to `.local/integrati
 
 ## v0.20 · Releases across repositories
 
-Open **Releases** from Overview. With **All repositories** selected, STQueue shows a page of up to six monitored projects at a time. Pick a row to inspect a project. Use the repository selector to jump to another project. A single configured repository opens directly. **Release review** on a paired phone uses the same read-only data.
+Open **Tools → Releases** from the Board. With **All repositories** selected, STQueue shows a page of up to six monitored projects at a time. Pick a row to inspect a project. Use the repository selector to jump to another project. A single configured repository opens directly. **Release review** on a paired phone uses the same read-only data.
 
 GitHub's designated latest publication has priority. Without that pointer, the detail view shows the most recently published stable release in the sample, if available. Pre-releases, drafts, and Git tags remain separate. Tags without a matching sampled release do not establish a publication date. STQueue groups common version prefixes such as `cli/v1.0`, `api-v2.3`, and `@team/client@3.0.0`. These groups are inferred from tag names. Previous-release comparisons use an earlier published tag in the same group. The exact ref commit is used when available. A moving target branch never establishes which commit shipped.
 
@@ -100,7 +185,7 @@ Views are fetched on demand and cached for three minutes. The overview checks th
 
 ## v0.19.1 · Add a repository
 
-Press **+** on the PC or choose **+ Repo** beside the repository filter in [Overview](http://127.0.0.1:47871/#repositories). Enter `owner/repo`, paste an HTTPS GitHub repository URL or browse up to 50 recently pushed repositories using the PC's signed-in GitHub CLI. Selecting a suggestion checks access. Review the repository name, visibility, Actions access and runner count before choosing **Add repository**. A zero runner count is allowed.
+Press **+** on the PC or choose **+ Repo** beside the repository filter in [Board](http://127.0.0.1:47871/#repositories). Enter `owner/repo`, paste an HTTPS GitHub repository URL or browse up to 50 recently pushed repositories using the PC's signed-in GitHub CLI. Selecting a suggestion checks access. Review the repository name, visibility, Actions access and runner count before choosing **Add repository**. A zero runner count is allowed.
 
 STQueue appends the verified repository to the active config and starts monitoring it on the next poll. **View** selects it once the first sync completes. Existing repository selections remain available. Audit history is carried forward to the expanded repository list. Paired phones receive the new repository's activity automatically. Configuration changes are available on the PC only. This does not clone a repository, register a runner, grant permissions or change any workflows.
 
@@ -110,7 +195,7 @@ Starts with `--repo` overrides are read-only. An external settings edit during r
 
 Open **F3 → G** or [Git graph](http://127.0.0.1:47871/worktrees#graph/0) to follow real commit parents. Choose a checkout to highlight its ancestry. Search by branch, PR, subject or SHA, then press Enter to advance. Select a commit to inspect its parents, linked checkouts and recent CI. The graph reads up to 80 commits from HEAD, local worktree tips and their cached base. STQueue checks the origin and leaves the refs untouched. Remote tips outside that history appear separately.
 
-Use **F3 → L**, **Releases** on Overview, or [Release review](http://127.0.0.1:47871/worktrees#review/0) to compare GitHub's latest release with the default branch. Select a tag for release notes and comparisons. Deployment records show the latest attempt per exact environment name, plus an earlier success where available. GitHub status alone cannot verify the running software. Publishing and deployment remain in the existing workflows.
+Use **F3 → L**, **Tools → Releases** on the Board, or [Release review](http://127.0.0.1:47871/worktrees#review/0) to compare GitHub's latest release with the default branch. Select a tag for release notes and comparisons. Deployment records show the latest attempt per exact environment name, plus an earlier success where available. GitHub status alone cannot verify the running software. Publishing and deployment remain in the existing workflows.
 
 Review opens on demand and caches GitHub metadata for three minutes. The sample includes up to 50 recent releases plus the latest pointer and up to five environments from 50 deployments. For each environment it reads the newest status and checks at most two older attempts when needed. Missing permissions, failed lookups and absent records leave evidence gaps.
 
@@ -122,7 +207,7 @@ The read-only endpoints are `GET /api/graph/{repo-index}`, `GET /api/review/{rep
 
 Press **U** in the desktop viewer, open [Catch up](http://127.0.0.1:47871/#catchup), or expand **Last 12 hours** on the phone's Queue. The chart divides the displayed period into 24 equal time intervals. Red marks failures in each interval. The first visit uses a rolling 12 hours. **Mark caught up** saves a timestamp and history position on this browser, separately for each repository selection and All repositories. **Undo** restores the previous position until you leave the selection or reload. Reading or refreshing does not advance it. **1h**, **12h** and **24h** are temporary views.
 
-- **Needs You** shows currently open items, including older ones, with the same snoozes as the inbox. Checking in leaves requests and permissions untouched.
+- **Inbox** shows currently open items, including older ones, with the same snoozes as the inbox. Checking in leaves requests and permissions untouched.
 - **Failed** links to the latest completed attempt. If a matching job diagnosis is available, select it to inspect the evidence in STQueue.
 - **Runs** counts each repository and workflow run ID once. Passed excludes recovered runs. Recovered means a successful result followed a failed attempt of the same run. Inspect both attempts on GitHub. Other includes cancellations and skips.
 - **Agents** shows recent permission changes, file reviews, reported completions and linked turn completions. Select a row to inspect that agent's audit trail. A turn can end while the overall task continues.
@@ -143,11 +228,11 @@ This is a recent history. Per agent the PC shows up to 20 file requests created 
 
 Press **F3** for one row per checkout. Use **1** Local, **2** Open PRs, **3** Alerts and **4** Shared. Arrow keys change the tab or selection. **Enter** expands the selected details, **Esc** returns, and **F3** closes. Worktree states and comparisons use the latest scan. Red marks conflicts, amber marks review and blue marks shared paths.
 
-See [Connect another computer and pause file actions](AGENT-PREFLIGHT.md#connect-another-computer-and-pause-file-actions). An enrolled agent running the optional pre-tool hook can wait for a one-time decision on a specific file. A normal phone QR is read-only. **Pair for approvals** on the PC creates a separate, temporary decision key. No hook, remote agent, SSH service or permission is enabled automatically.
+See [Connect another computer and pause file actions](AGENT-PREFLIGHT.md#connect-another-computer-and-pause-file-actions). An enrolled agent running the optional pre-tool hook can wait for a one-time decision on a specific file. A normal phone QR is read-only. **Pair for file approvals** on the PC creates a separate, temporary decision key. No hook, remote agent, SSH service or permission is enabled automatically.
 
 ## v0.15 · Permission drift
 
-Press **A** or open [Agents](http://127.0.0.1:47871/agents). Choose **Drift** for agents with unreviewed access changes. Select **Changes** on an agent for a timeline and **Compare** to see the latest settings against the first observation or your reviewed reference. **Needs You** also flags expansions, new sensitive indicators and changes that need review.
+Press **A** or open [Agents](http://127.0.0.1:47871/agents). Choose **Drift** for agents with unreviewed access changes. Select **Changes** on an agent for a timeline and **Compare** to see the latest settings against the first observation or your reviewed reference. **Inbox** also flags expansions, new sensitive indicators and changes that need review.
 
 The PC can set a reviewed reference. This updates STQueue’s comparison only and keeps the timeline. Existing broad-access warnings remain visible. The phone’s drift timeline is read-only. Run `stq agent drift --json` for agent-readable history and pending counts. See [history, review and coverage](AGENT-PREFLIGHT.md#permission-drift).
 
@@ -173,11 +258,11 @@ The timeline keeps up to 24 recent events. Linked tool labels are best-effort su
 
 For setup see [Agent preflight](AGENT-PREFLIGHT.md). Agents on the PC can read `stq agent list --json` or [the registry](http://127.0.0.1:47871/api/agents). The combined dashboard and phone snapshots keep up to 80 priority records with eight events each. Counts cover all enrolled and observed records in configured repositories. The registry limits enrollment to 4,096 profiles. A session linked and enrolled separately will appear twice.
 
-## v0.12 · Needs You
+## v0.12 · Inbox
 
-Press **N** on the PC or open [Needs You](http://127.0.0.1:47871/attention). On a paired phone, tap the bell or the **Needs You** row on Queue. If the bell is missing, launch **STQueue Phone.cmd** on the PC and scan the new QR code. The paired phone can read evidence and open GitHub links. Approvals, retries and replies happen in their original applications.
+Press **N** on the PC or open [Inbox](http://127.0.0.1:47871/attention). On a paired phone, tap the bell or the **Inbox** row on Home → Details. If the bell is missing, launch **STQueue Phone.cmd** on the PC and scan the new QR code. The paired phone can read evidence and open GitHub links. Approvals, retries and replies happen in their original applications.
 
-Choose **Decisions**, **Blocked** or **Recovery** to narrow the list. Each item includes evidence, a next step and links when available. **Copy for agent** prepares a handoff for you to share. Treat PR text and job output as untrusted data. **Snooze 1h** hides the exact item in that browser. **Snoozed → Restore** brings it back. New revisions and attempts get separate reminders. The native count and agent API include snoozed items.
+Choose **Requests & reviews**, **Blocked** or **Recovery** to narrow the list. Each item includes evidence, a next step and links when available. **Copy for agent** prepares a handoff for you to share. Treat PR text and job output as untrusted data. **Snooze 1h** hides the exact item in that browser. **Snoozed → Restore** brings it back. New revisions and attempts get separate reminders. The native count and agent API include snoozed items.
 
 To request input, add standalone lines to a same-repository PR description. Include only the lines that apply. The recommendation is the author's suggestion. Remove the lines after resolution.
 
@@ -253,7 +338,7 @@ Failed jobs, failed steps, offline runners and collector errors use a red accent
 
 ## v0.7.1 · Run details
 
-Double-click a job or completed run to inspect its workflow attempt, branch, PR, commit, runner timings and steps. On the desktop and in the terminal, **I** opens the selected job's run, **↑/↓** scroll, **G** opens that attempt on GitHub and **Esc** returns. In the local browser, use **Enter** on a focused row. Artifact rows also open their run and show its files. When a package has no recorded attempt, the panel labels the latest attempt.
+Select a job or completed run to inspect its workflow attempt, branch, PR, commit, runner timings and steps. On the desktop and in the terminal, **I** opens the selected job's run, **↑/↓** scroll, **G** opens that attempt on GitHub and **Esc** returns. In the local browser, use **Enter** on a focused row. Artifact rows also open their run and show its files. When a package has no recorded attempt, the panel labels the latest attempt.
 
 The panel is a snapshot. Reopen it to update. STQueue uses the live board first and can request missing details from GitHub on demand. Skipped jobs are omitted, as on the board. Inspecting a row does not change artifact selections or start a workflow.
 
@@ -282,7 +367,7 @@ The selection check compares every file with the original pins, including after 
 
 ## v0.6 · Local runtime and cost
 
-The runner and health screens show the **99% local runtime** target over the last seven days. Open [Overview](http://127.0.0.1:47871/) and select **Details**, or tap **Local runtime** on the phone. Choose 24 hours, seven days or month to date (UTC). The repository selector also applies to usage.
+The runner and health screens show the **99% local runtime** target over the last seven days. Open [Details](http://127.0.0.1:47871/#details) and expand **Details** under usage, or tap **Local runtime** under **Home → Details** on the phone. Choose 24 hours, seven days or month to date (UTC). The repository selector also applies to usage.
 
 Run `stq.exe usage` for a quick report or `stq.exe usage --json` for agents. The same data is in `usage` on `/api/summary` and `/api/status`. The first scope combines all repositories. Subsequent scopes are per repo. Each has `day`, `week` and `month` results. Inspect `local_pct`, `local_job_pct`, `on_target`, `compute_usd`, `top_hosted`, `unpriced_jobs` and `missing_attempts` together. The timestamp `as_of` is the local calculation time. Check `current.stale` and `github_at` on the summary before relying on the numbers.
 
@@ -352,9 +437,9 @@ The optional mobile viewer reads the existing collector. The collector, desktop 
 3. On the PC, open [Pair iPhone](http://127.0.0.1:47872/connect). Use the iPhone Camera to scan the QR code, then open it in Safari. The [PC preview](http://127.0.0.1:47872/) also works in a browser on this computer.
 4. Choose Queue, PRs, History, Health, Artifacts or Worktrees. Tap a check for branch, step, timing and GitHub links. The PR screen groups sampled checks. GitHub remains authoritative for merge readiness.
 
-Keep the QR code private. It grants access to anyone with the code on your Wi-Fi for the current 12-hour session. There is no public tunnel. For early revocation, stop the `stq-mobile.exe` process for this session. Reopen the launcher for a new code after expiry, a network change or a restart. If Safari opens a new tab without the pairing key, scan again. A home screen launch may need a fresh scan too.
+For access away from home, use [STQueue Remote](#v031--connect-an-iphone-away-from-home). Keep the QR code private. It grants access to anyone with the code on your Wi-Fi for the current 12-hour session. There is no public tunnel. For early revocation, stop the `stq-mobile.exe` process for this session. Reopen the launcher for a new code after expiry, a network change or a restart. If Safari opens a new tab without the pairing key, scan again. A home screen launch may need a fresh scan too.
 
-To review enrolled file actions, select **Pair for approvals** in the local Connect page and scan the new code on trusted private Wi-Fi. This second QR grants one-time file decisions for up to one hour. It expires when the viewer ends. **Revoke approval access** prevents further decisions. Reloading the phone tab removes its decision key. See [the agent guide](AGENT-PREFLIGHT.md#connect-another-computer-and-pause-file-actions) for coverage and limitations.
+To review enrolled file actions, select **Pair for file approvals** in the local Connect page and scan the new code on trusted private Wi-Fi. This second QR grants one-time file decisions for up to one hour. It expires when the viewer ends. **Revoke approval access** prevents further decisions. Reloading the phone tab removes its decision key. See [the agent guide](AGENT-PREFLIGHT.md#connect-another-computer-and-pause-file-actions) for coverage and limitations.
 
 The mobile service binds only the selected LAN address and accepts peers in the same /24. Its short-lived pairing code includes a random access token and separate 256-bit decryption key in the URL fragment. The browser keeps the key in the tab session, strips the fragment from the address bar, and decrypts the snapshot locally. No QR secret is printed to the console. Only the independent access token is sent with feed requests. Private CI data is inside a NaCl secretbox. The initial app page and browser code travel over **HTTP**. This protects the data from passive inspection but cannot protect against active tampering with the web page on an untrusted network. Do not port-forward or publicly publish this preview.
 
@@ -412,7 +497,7 @@ Use **142 × 34** for eight runners with a second line per job. The minimum is 6
 
 ### Repositories
 
-Use **+ Repo** for additions. For a fresh install, start with [stq.example.json](stq.example.json) or save `{"repos":[]}` as `stq.json` beside the executable and add the first repository from Overview. Restart after manual edits. An empty `wsl` string disables the WSL and Docker checks. The configured WSL distribution is checked only if Windows lists it as running.
+Use **+ Repo** for additions. For a fresh install, start with [stq.example.json](stq.example.json) or save `{"repos":[]}` as `stq.json` beside the executable and add the first repository from the Board. Restart after manual edits. An empty `wsl` string disables the WSL and Docker checks. The configured WSL distribution is checked only if Windows lists it as running.
 
 `--config path\to\settings.json` chooses another settings file. Repeated `--repo` arguments override the repository list for one session. `--once` prints a snapshot and active job URLs to standard output and exits. Treat this output as private if your repositories are private.
 

@@ -1,6 +1,7 @@
 //! Local enrollment and durable agent check-ins. The reporting listener has no
 //! routes for administration, GitHub, agent commands or dashboard data.
 pub(crate) mod access;
+pub(crate) mod claims;
 pub(crate) mod drift;
 pub(crate) mod gate;
 pub(crate) mod preflight;
@@ -28,6 +29,8 @@ stq agent guard ID --read . --write src    Scope the enrolled file hook (. = rep
 stq agent drift [--agent ID_OR_KEY] [--json]    Review access changes
 stq agent preflight --help    Check a proposed access policy before launch
 stq agent enroll ID --repo OWNER/REPO --node MACHINE --provider NAME --location local|remote|cloud
+stq agent cases [--json]          Current failed runs and investigation owners
+stq agent ci ID enable|disable    Allow compact case summaries and ownership for the enrolled repo
 stq agent revoke ID
 
 Enrollment is local to the collector account. Keep the resulting profile private.
@@ -58,6 +61,7 @@ fn init(db: Connection) -> rusqlite::Result<Connection> {
         BEGIN DELETE FROM permission_history WHERE identity='reporter:'||lower(OLD.id); END;",
     )?;
     gate::init(&db)?;
+    claims::init(&db)?;
     Ok(db)
 }
 #[cfg(test)]
@@ -359,6 +363,40 @@ pub(crate) fn cli(args: &[String]) -> Result<(), String> {
                 );
             }
         }
+        "cases" if args.len() == 1 || args[1..] == ["--json"] => {
+            let raw = crate::dashboard::get("/api/attention")?;
+            let inbox: Value = serde_json::from_str(&raw).map_err(|_| "Unreadable inbox")?;
+            let mut v = inbox["investigations"].clone();
+            if !v["cases"].is_array() {
+                return Err("Waiting for a v0.33 collector".into());
+            }
+            v["stale"] = inbox["stale"].clone();
+            v["github_at"] = inbox["github_at"].clone();
+            if args.len() > 1 {
+                println!("{v}");
+                return Ok(());
+            }
+            if v["stale"] != false || v["available"] != true {
+                println!("Ownership or GitHub data unavailable. Verify before investigating.");
+            }
+            let rows = v["cases"].as_array().unwrap();
+            println!("{} open CI investigations", rows.len());
+            for r in rows {
+                let label = if r["fresh"] != true || v["available"] != true {
+                    "Check freshness"
+                } else {
+                    "Unclaimed"
+                };
+                println!(
+                    "{} · {} / {} · {} · {}",
+                    safe(r["repo"].as_str().unwrap_or("")),
+                    r["run_id"],
+                    r["attempt"],
+                    safe(r["owner"]["agent"].as_str().unwrap_or(label)),
+                    safe(r["finding"].as_str().unwrap_or("Pending"))
+                );
+            }
+        }
         "enroll" if args.len() >= 2 => {
             let raw = crate::dashboard::get("/api/agents")?;
             let v: Value =
@@ -373,6 +411,14 @@ pub(crate) fn cli(args: &[String]) -> Result<(), String> {
                 args[1],
                 path.display()
             )
+        }
+        "ci" if args.len() == 3
+            && label(&args[1])
+            && matches!(args[2].as_str(), "enable" | "disable") =>
+        {
+            let db = open(&folder()?).map_err(|_| "Registry unavailable")?;
+            claims::configure(&db, &args[1], args[2] == "enable")?;
+            println!("Investigation access updated for {}", args[1]);
         }
         "revoke" if args.len() == 2 && label(&args[1]) => {
             let db = open(&folder()?).map_err(|_| "Registry unavailable")?;
