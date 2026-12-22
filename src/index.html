@@ -155,6 +155,38 @@
   <section id="board" aria-label="Board"></section>
   <section id="focus" aria-label="Live board"></section>
   <div id="fullDashboard" hidden>
+  <section class="panel" id="diagnostics" aria-label="Diagnostics">
+    <div class="cap">
+      <div class="bar"><h2>Diagnostics</h2><span id="stored" class="muted"></span></div>
+      <div class="bar diag-actions"><button id="casesBtn" aria-expanded="true" aria-controls="caseView">Failures</button><button id="doctorBtn" aria-expanded="false" aria-controls="doctorView">Runner Doctor</button></div>
+    </div>
+    <div id="caseView">
+      <div id="caseList" aria-label="Recent failed jobs"></div>
+      <article id="caseDetails"></article>
+    </div>
+    <div id="doctorView" hidden></div>
+    <div id="diagNote" class="foot" hidden></div>
+  </section>
+  <div class="layout">
+    <div class="stack">
+      <section class="panel">
+        <div class="cap"><div class="bar"><h2>Runners</h2><button id="fleetOpen" aria-haspopup="dialog">Manage runners</button><span id="busy" class="sub"></span></div><div id="fleet" class="bar"></div></div>
+        <div class="tablewrap"><table class="runners"><thead><tr><th>Runner</th><th>Job / workflow</th><th>PR / branch</th><th>Progress</th><th>Time / ETA</th></tr></thead>
+        <tbody id="runners"></tbody></table></div>
+      </section>
+      <section class="panel"><div class="cap"><div class="bar"><h2>Waiting</h2><span id="nqueue" class="sub"></span></div><span class="muted" id="oldest"></span></div>
+        <div class="tablewrap"><table class="waiting"><tbody id="queue"></tbody></table></div></section>
+    </div>
+    <div class="stack">
+      <section class="panel capacity">
+        <div class="cap"><h2>Parallel capacity</h2><span class="state" id="advice">Sampling</span></div>
+        <div id="pools"></div>
+        <div id="reason" class="foot"></div>
+      </section>
+      <section class="panel recent"><div class="cap"><h2>Completed</h2><div id="mode" class="tabs"><button aria-pressed="true" data-mode="runs">Runs</button><button aria-pressed="false" data-mode="jobs">Jobs</button><button aria-pressed="false" data-mode="failed">Failed</button></div></div>
+      <div class="tablewrap"><table class="log"><thead><tr><th>Ended</th><th id="logTitle">Workflow</th><th>Ref</th><th>Duration</th></tr></thead><tbody id="completed"></tbody></table></div></section>
+    </div>
+  </div>
   <div id="catchup"></div>
   <section class="panel resources" aria-label="Host telemetry">
     <div class="cap"><div class="bar"><h2>Host resources</h2><span class="muted" id="resourceNote"></span></div>
@@ -198,39 +230,7 @@
     <div class="tablewrap"><table><thead><tr><th>Linux</th><th>Windows</th><th>Samples</th><th>CPU avg / peak</th><th>Disk avg / peak</th><th>Min free RAM</th><th>Max waiting</th><th>Last seen</th></tr></thead><tbody id="observations"></tbody></table></div>
     <div class="foot">Each row groups host measurements by the runner counts at the end of each sample. Stale snapshots are excluded.</div>
   </section>
-  <section class="panel" id="diagnostics" aria-label="Diagnostics">
-    <div class="cap">
-      <div class="bar"><h2>Diagnostics</h2><span id="stored" class="muted"></span></div>
-      <div class="bar diag-actions"><button id="casesBtn" aria-expanded="false" aria-controls="caseView">Failures</button><button id="doctorBtn" aria-expanded="false" aria-controls="doctorView">Runner Doctor</button></div>
-    </div>
-    <div id="caseView" hidden>
-      <div id="caseList" aria-label="Recent failed jobs"></div>
-      <article id="caseDetails"></article>
-    </div>
-    <div id="doctorView" hidden></div>
-    <div id="diagNote" class="foot" hidden></div>
-  </section>
-  <div class="layout">
-    <div class="stack">
-      <section class="panel">
-        <div class="cap"><div class="bar"><h2>Runners</h2><button id="fleetOpen" aria-haspopup="dialog">Manage runners</button><span id="busy" class="sub"></span></div><div id="fleet" class="bar"></div></div>
-        <div class="tablewrap"><table class="runners"><thead><tr><th>Runner</th><th>Job / workflow</th><th>PR / branch</th><th>Progress</th><th>Time / ETA</th></tr></thead>
-        <tbody id="runners"></tbody></table></div>
-      </section>
-      <section class="panel"><div class="cap"><div class="bar"><h2>Waiting</h2><span id="nqueue" class="sub"></span></div><span class="muted" id="oldest"></span></div>
-        <div class="tablewrap"><table class="waiting"><tbody id="queue"></tbody></table></div></section>
-    </div>
-    <div class="stack">
-      <section class="panel capacity">
-        <div class="cap"><h2>Parallel capacity</h2><span class="state" id="advice">Sampling</span></div>
-        <div id="pools"></div>
-        <div id="reason" class="foot"></div>
-      </section>
-      <section class="panel recent"><div class="cap"><h2>Completed</h2><div id="mode" class="tabs"><button aria-pressed="true" data-mode="runs">Runs</button><button aria-pressed="false" data-mode="jobs">Jobs</button><button aria-pressed="false" data-mode="failed">Failed</button></div></div>
-      <div class="tablewrap"><table class="log"><thead><tr><th>Ended</th><th id="logTitle">Workflow</th><th>Ref</th><th>Duration</th></tr></thead><tbody id="completed"></tbody></table></div></section>
-    </div>
-  </div>
-  <footer><span id="build">STQueue</span><span>Double-click a row for run details · Times are local · ~ estimated from successful jobs</span></footer>
+  <footer><span id="build">STQueue</span><span>Select a row for run details · Times are local · ~ estimated from successful jobs</span></footer>
   </div>
 </main>
 </body></html>

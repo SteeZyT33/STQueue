@@ -91,7 +91,7 @@ async function check(browser,phone){
   try{
     await home();
     if(phone){
-      assert.match(await find(".fq-top").innerText(),/No agent approvals waiting/);
+      assert.match(await find(".fq-top").innerText(),/5 items need a look/);
       assert.match(await find(".fq-jump").innerText(),/2 running · 1 queued/);
       assert.equal(await find(".fq-item").count(),4);
     }else assert.equal(await find(".bd-row").count(),5);

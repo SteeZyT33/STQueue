@@ -83,7 +83,7 @@ In the terminal, select a failure under **6 Diagnose**, then press **M** for the
 ## v0.26 · Choose how much to see
 
 - **[Board](http://127.0.0.1:47871/)** opens by default. The heading says whether the latest runs on each default branch passed in the last 24 hours and how many problems need you. Runs that name the same failed test appear as one problem. Select a problem for its evidence, last recorded pass and next step. **Go build** appears only when nothing is open and every check had data. When the collector stops, the Board keeps its last snapshot and says so. Type a PR number, a test name, `inbox`, `live`, `details` or `runners` at the `stq>` prompt to jump there.
-- **[Inbox](http://127.0.0.1:47871/attention)** groups failed runs within each repository. High-confidence disk errors stay separate by runner type. Other failures can have different causes. Choose a PR in the diagram or a run in the list for evidence, links, handoff and snooze. Snoozing one reminder for an hour changes only this browser. A waiting approval still counts while snoozed.
+- **[Inbox](http://127.0.0.1:47871/attention)** lists each failure once. Runs that name the same failed test share one entry, and so do high-confidence disk errors on the same runner type. Choose an entry, then a run or PR in it, for evidence, links, handoff and snooze. Snoozing one reminder for an hour changes only this browser. A waiting approval still counts while snoozed.
 - **[Live board](http://127.0.0.1:47871/#live)** shows registered runner capacity and active jobs, including GitHub-hosted jobs. Those jobs need no local runner slot. Select a job to see its steps and GitHub link. The board reports when counts exceed the displayed sample. **This PC** reports the collector host even when filtering by repository.
 - **[Details](http://127.0.0.1:47871/#details)** keeps the original charts, Catch up, diagnostics, usage, queues and history. **Tools** opens runner management, agents, worktrees, conflict traces, artifacts and releases.
 
@@ -91,7 +91,7 @@ In the **Rust terminal**, press **W** for the browser or **N** for the grouped I
 
 ## v0.25 · Read job history across days
 
-In the desktop and terminal views, **Ended** and **Created** use local time in `MM/DD HH:MM` format. The same convention appears in the completed runs list, recent failures and each idle runner’s last job. Double-click a completed run for the year and seconds. **Run** and **Wait** remain durations. Live rows still show estimated time left.
+In the desktop and terminal views, **Ended** and **Created** use local time in `MM/DD HH:MM` format. The same convention appears in the completed runs list, recent failures and each idle runner’s last job. Select a completed run for the year and seconds. **Run** and **Wait** remain durations. Live rows still show estimated time left.
 
 ## v0.24 · Install missing template tools
 
@@ -338,7 +338,7 @@ Failed jobs, failed steps, offline runners and collector errors use a red accent
 
 ## v0.7.1 · Run details
 
-Double-click a job or completed run to inspect its workflow attempt, branch, PR, commit, runner timings and steps. On the desktop and in the terminal, **I** opens the selected job's run, **↑/↓** scroll, **G** opens that attempt on GitHub and **Esc** returns. In the local browser, use **Enter** on a focused row. Artifact rows also open their run and show its files. When a package has no recorded attempt, the panel labels the latest attempt.
+Select a job or completed run to inspect its workflow attempt, branch, PR, commit, runner timings and steps. On the desktop and in the terminal, **I** opens the selected job's run, **↑/↓** scroll, **G** opens that attempt on GitHub and **Esc** returns. In the local browser, use **Enter** on a focused row. Artifact rows also open their run and show its files. When a package has no recorded attempt, the panel labels the latest attempt.
 
 The panel is a snapshot. Reopen it to update. STQueue uses the live board first and can request missing details from GitHub on demand. Skipped jobs are omitted, as on the board. Inspecting a row does not change artifact selections or start a workflow.
 

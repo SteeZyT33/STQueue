@@ -41,7 +41,7 @@
 .fq-hero h3{font-size:21px;line-height:1.25;margin:6px 0}
 .fq-hero p,.fq-shell .fq-explain{font-size:14px;color:var(--ink);line-height:1.55}
 .fq-hero p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.fq-shell .fq-primary{font:600 14px var(--mono);color:var(--bg);border:0;padding:12px 16px;background:var(--accent)}
+.fq-shell .fq-primary{font:600 14px var(--mono);color:var(--bg);border:0;padding:12px 16px;background:var(--amber)}
 .fq-primary:hover{filter:brightness(1.1)}
 .fq-primary .fq-go{color:inherit}
 .fq-list>.fq-line{padding:0 0 9px;border-bottom:1px solid var(--line)}

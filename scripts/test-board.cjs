@@ -130,6 +130,29 @@ const tests={
     await page.click("#detailsLink");await page.locator("#fullDashboard").waitFor();
     await page.click("#briefLink");await page.locator(".bd-row").waitFor();
     return page;
+  },
+  async "Details opens on the failures and Inbox splits unrelated ones"(b){
+    const data=fixture([failure(44,null),failure(43,"a.py::one"),failure(47,"a.py::one")]),end=now()-90000;
+    const job=(id,name)=>({id:id*10,run_id:id,attempt:1,repo:api,job:name,workflow:"CI",branch:"topic",pr:43,sha:"f".repeat(40),
+      runner:"w1",status:"failure",result:"failure",duration_s:60,end,step:"Run tests",url:`https://github.com/${api}/actions/runs/${id}/job/${id}0`,
+      diagnosis:{title:name+" broke",confidence:"High",source:"log",evidence:"1 failed",next:"Inspect it."},similar:0});
+    const failures=[job(901,"first"),job(902,"second")];
+    Object.assign(data.status,{jobs:failures,runs:failures,job_totals:{},diagnostics:{persistent:true,jobs:2,runs:2,pending:0,missing:0,warning:"",doctor:[],failures}});
+    const page=await open(b,data);
+    await page.locator(".bd-row").first().waitFor();
+    await page.click("#detailsLink");
+    await page.locator("#caseDetails h2",{hasText:"first broke"}).waitFor();
+    await page.locator("#caseList button").nth(1).click();
+    assert.match(await page.locator("#caseDetails").innerText(),/second broke/);
+    assert.equal(await page.locator("dialog[open]").count(),0);
+    const date=new Date(end*1000),day=[date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,"0")).join("/");
+    const row=page.locator("#completed tr").first();
+    assert.ok((await row.innerText()).includes(day));
+    await row.locator("td").last().click();
+    await page.locator("#runDetails[open]").waitFor();
+    const groups=await page.evaluate(items=>Focus.groups(items).map(g=>[g.title,g.rows.length]),data.status.attention.items);
+    assert.deepEqual(groups.sort(),[["one",2],["unit tests failed",1]]);
+    return page;
   }
 };
 (async()=>{

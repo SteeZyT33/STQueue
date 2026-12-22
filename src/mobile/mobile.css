@@ -22,7 +22,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 header,.mark,.row,.dialog-head,.split,.line,#refresh,.title{display:flex;align-items:center;justify-content:space-between;gap:9px}
 header{height:65px}header,.dialog-head{border-bottom:1px solid var(--line)}
-.mark{justify-content:flex-start;gap:0;font-weight:720;font-size:21px}.mark span,.green,.ok{color:var(--green)}.mark img{margin-right:8px}
+.mark{justify-content:flex-start;gap:0;font-weight:720;font-size:21px}.mark span{color:var(--amber)}.green,.ok{color:var(--green)}.mark img{margin-right:8px}
 #refresh{font:12px var(--mono);color:var(--quiet);gap:10px}#refresh svg{width:17px;height:17px}#sync:before,.dot:before{content:"";display:inline-block;height:6px;width:6px;background:currentColor;border-radius:50%;vertical-align:2px;margin-right:6px}
 h1,h2,p{margin:0}h1{font-size:clamp(24px,6.15vw,31px);font-weight:650;line-height:1.25}
 h2{font-size:16px;font-weight:630}

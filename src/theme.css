@@ -48,5 +48,5 @@
 /* Every pane gets the blue title bar the Board uses. */
 .stq :is(.cap,.treebar){background:var(--blue-bar);color:var(--ink)}
 .stq :is(.cap,.treebar) :is(.muted,small,#hint,#remoteCount,#legend){color:var(--ink)}
-.stq :is(.cap,.treebar) :is(.red,i:last-child){color:#ff9d92}
+.stq :is(.cap,.treebar) .red{color:#ff9d92}
 .stq>header .fq-tools button{min-height:40px;padding:10px 16px;border:0;font-size:14px}

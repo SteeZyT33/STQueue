@@ -5,6 +5,7 @@ let repoInitialized=false;
 document.getElementById("releases").onclick=()=>Lens.releases(state?.repos.indexOf($("repo").value)??-1,state?.repos.length??0);
 const now = () => Math.floor(Date.now()/1000);
 const clock = s => s ? new Date(s*1000).toLocaleTimeString("en-GB",{hour12:false}) : "—";
+const shortDate = s => {const d=new Date(s*1000);return pad(d.getMonth()+1)+"/"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes())};
 const pad = n => String(n).padStart(2,"0");
 function duration(s) {
   if(s == null) return "—";
@@ -14,6 +15,7 @@ function duration(s) {
 const pct = p => p == null ? "—" : p+"%";
 const suffix = s => s && s.length>22 ? "…/"+s.slice(-19).replace(/^.*\//,"") : s;
 const tone = r => r==="success" ? "ok" : runInspector.isFailure(r) ? "fail" : "muted";
+const savedRepo = () => {try{return localStorage.getItem("stq.repo")||""}catch{return ""}};
 const inRepo = x => !$("repo").value || x.repo===$("repo").value;
 const el = (tag,text,cls) => {
   const x = document.createElement(tag);
@@ -110,7 +112,7 @@ function renderMetrics(){
     $("pools").append(row);
   }
   $("reason").textContent=k.reason;
-  $("build").textContent="STQueue "+state.version+" · Read only · All pools shown for capacity";
+  $("build").textContent="STQueue "+state.version+" · All pools shown for capacity";
 }
 function renderRows(){
   const all=state.runners.filter(inRepo);
@@ -133,8 +135,8 @@ function renderRows(){
       if(last){
         runInspector.bind(row,last);
         cell(row,ref(last),el("small",last.pr?suffix(last.branch):last.sha.slice(0,8)));
-        cell(row,link(last.status,last.url,"Last job · "+last.step,tone(last.status)));
-        cell(row,el("span",duration(last.duration_s),"muted"),el("small",clock(last.end)));
+        cell(row,link("Last: "+last.status,last.url,"Last job · "+last.step,"muted"));
+        cell(row,el("span",duration(last.duration_s),"muted"),el("small",shortDate(last.end)));
       }else{for(let i=0;i<3;i++)cell(row,"")}
       continue;
     }
@@ -161,7 +163,7 @@ function renderRows(){
   }
   if(!waiting.length)empty(queue,5,state.current.stale?"Waiting for a fresh snapshot":"Queue clear");
 }
-let diagnosticView="", selectedCase="", lastCases="", lastChecks="";
+let diagnosticView="cases", selectedCase="", lastCases="", lastChecks="";
 function toggleDiagnostic(view){
   diagnosticView=diagnosticView===view?"":view;
   for(const [key,btn,panel] of [["cases","casesBtn","caseView"],["doctor","doctorBtn","doctorView"]]){
@@ -222,7 +224,7 @@ function renderDiagnostics(){
   for(const f of failures){
     const b=el("button");b.type="button";b.dataset.case=caseKey(f);
     const pr=f.pr?"#"+f.pr:f.branch;
-    b.append(el("span",f.job),el("span",pr,"blue"),el("small",f.diagnosis.title+" · "+clock(f.end)));
+    b.append(el("span",f.job),el("span",pr,"blue"),el("small",f.diagnosis.title+" · "+shortDate(f.end)));
     b.title=f.workflow+" · "+new Date(f.end*1000).toLocaleString();
     b.onclick=()=>showFinding(f);list.append(b);
     runInspector.bind(b,f);
@@ -240,7 +242,7 @@ function renderLog(){
     const a=link("↗",j.url,"Open on GitHub","rd-out");
     const icon=el("span",cls==="ok"?"✓":cls==="fail"?"×":"–","result "+cls);
     icon.setAttribute("aria-label",result);
-    cell(row,el("span",clock(j.end),"muted"));
+    cell(row,el("span",shortDate(j.end),"muted"));
     if(j.diagnosis){
       const inspect=el("button","ⓘ","inspect rd-out");
       inspect.title="Show diagnosis";
@@ -319,9 +321,16 @@ $("costInfo").onclick=()=>{
   $("costInfo").setAttribute("aria-expanded",String(!details.hidden));
   $("costInfo").textContent=details.hidden?"Details ↓":"Details ↑";
 };
+// Tables are rebuilt on every snapshot. Put keyboard focus back on the same run.
+function keepFocus(render){
+  const key=document.activeElement?.dataset.row,table=document.activeElement?.closest("tbody");
+  render();
+  if(key&&table&&!document.activeElement?.dataset.row)
+    [...table.rows].find(row=>row.dataset.row===key)?.focus({preventScroll:true});
+}
 function showPage(){
   const live=location.hash==="#live";
-  const detailed=!!location.hash&&!live&&!["#brief","#repositories"].includes(location.hash);
+  const detailed=!!location.hash&&!live&&!["#brief","#repositories","#runners"].includes(location.hash);
   const board=!live&&!detailed;
   document.body.classList.toggle("bd-on",board);
   $("board").hidden=!board;$("focus").hidden=!live;
@@ -385,11 +394,11 @@ function refresh(){
     }
   });
   const stamp=[state.github_at,state.current.time,filter].join("/");
-  if(stamp!==lastTable){renderRows();lastTable=stamp}
+  if(stamp!==lastTable){keepFocus(renderRows);lastTable=stamp}
   renderDiagnostics();
   const index=[state.github_at,filter,mode,state.diagnostics?.updated,state.diagnostics?.pending].join("/");
   renderUsage();
-  if(index!==lastBoard){renderLog();lastBoard=index}
+  if(index!==lastBoard){keepFocus(renderLog);lastBoard=index}
   renderMetrics();
 }
 function syncClock(){
@@ -409,9 +418,10 @@ async function poll(){
     if(!repoInitialized&&Array.isArray(state.repos)){
       repoInitialized=true;
       if(!state.repos.length&&!location.hash)document.getElementById("repoAdd").click()
+      if(location.hash==="#runners"){history.replaceState(null,"","/");$("fleetOpen").click()}
     }
     if($("repo").options.length!==state.repos.length+1||state.repos.some((s,i)=>$("repo").options[i+1]?.value!==s)){
-      const previous=$("repo").value;
+      const previous=$("repo").value||savedRepo();
       $("repo").replaceChildren(new Option("All repositories",""),...state.repos.map(r=>new Option(r,r)));
       if(state.repos.length===1)$("repo").selectedIndex=1;
       else if(state.repos.includes(previous))$("repo").value=previous;
@@ -476,7 +486,7 @@ for(const key of ["mode","period"])$(key).addEventListener("click",e=>{
   else{period=Number(btn.dataset.period);if(period!==5)loadAudit()}
   refresh();syncClock();
 });
-$("repo").onchange=refresh;
+$("repo").onchange=()=>{try{localStorage.setItem("stq.repo",$("repo").value)}catch{}refresh()};
 $("manageLink").onclick=()=>$("fleetOpen").click();
 document.addEventListener("click",e=>{
   if(!e.target.closest("#tools")||e.target.closest("#tools button,#tools a"))$("tools").open=false;

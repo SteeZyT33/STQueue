@@ -41,7 +41,7 @@
 #graph{border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px;padding:20px;max-height:560px;overflow:auto;align-items:start;background:radial-gradient(ellipse at 12% 0%,var(--panel),transparent 58%),var(--panel)}
 #legend,.mapNote,.mapMeta,#target,.claim{color:var(--quiet);font-size:12px;overflow-wrap:anywhere}
 #legend i{font-style:normal;color:var(--amber);margin-left:10px}
-#legend i:nth-child(2){color:var(--warn)}#legend i:nth-child(3),.danger,#error{color:var(--red)}
+#legend i:nth-child(2){color:var(--warn)}#legend i:nth-child(3){color:#ff9d92}.danger,#error{color:var(--red)}
 .mapNote{padding:10px 20px;border-top:1px solid var(--line)}
 .inspectTask{padding:6px 0 6px 20px;border-left:1px solid var(--line);min-width:0;position:sticky;top:0;max-height:510px;overflow:auto}
 .inspectTask h3{font:600 18px/1.32 var(--mono);margin:7px 0 10px;overflow-wrap:anywhere}

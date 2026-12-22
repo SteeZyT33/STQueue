@@ -32,26 +32,13 @@ window.Board=(()=>{
   const bar=(title,note)=>h("div","bd-bar",h("h2","",title),h("span","",note));
 
   const jobs=i=>i.jobs||i.runs?.flatMap(r=>r.jobs)||[];
-  const testOf=i=>jobs(i).find(j=>j.lead?.test)?.lead.test||"";
   const base=(s,repo)=>s.artifacts?.inventories?.find(v=>v.repo===repo)?.default_branch||"main";
   const isBase=(s,i)=>!i.pr&&!!i.run_id&&i.branch===base(s,i.repo);
   const refs=rows=>uniq([...rows].sort((a,b)=>(a.pr||0)-(b.pr||0)).map(i=>i.pr?"#"+i.pr:i.branch||i.runner_display||i.runner));
 
-  // Focus groups shared disk errors. Its mixed failure group is split here, so that
-  // only runs that name the same test are presented as one problem.
   function problems(s,items){
-    const out=[];
-    for(const g of Focus.groups(items)){
-      if(g.type!=="failure"){out.push({key:g.key,type:g.type,rows:g.rows});continue}
-      const tests=new Map();
-      for(const i of g.rows){
-        const test=testOf(i),key=test?"test:"+i.repo+"/"+test:"item:"+i.id;
-        if(!tests.has(key))tests.set(key,{key,type:"failure",test,rows:[]});
-        tests.get(key).rows.push(i);
-      }
-      out.push(...tests.values());
-    }
-    return out.map(p=>describe(s,p)).sort((a,b)=>a.rank-b.rank||b.rows.length-a.rows.length||b.since-a.since);
+    return Focus.groups(items).map(g=>describe(s,{key:g.key,type:g.type,test:g.test,rows:g.rows}))
+      .sort((a,b)=>a.rank-b.rank||b.rows.length-a.rows.length||b.since-a.since);
   }
   function describe(s,p){
     const first=p.rows[0],where=refs(p.rows),prs=uniq(p.rows.map(i=>i.pr)).length;
