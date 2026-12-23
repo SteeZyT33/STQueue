@@ -81,12 +81,15 @@ fn locate(status: &Value, repo: &str, job: &Value) -> Value {
     };
     let d = &f["diagnosis"];
     let sig = text(d, "signature");
-    let test = sig.strip_prefix("pytest:").filter(|s| {
-        s.len() <= 230
-            && !s.is_empty()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.:".contains(&b))
-    });
+    let test = ["pytest:", "cargo:", "unittest:"]
+        .iter()
+        .find_map(|kind| sig.strip_prefix(kind))
+        .filter(|s| {
+            s.len() <= 230
+                && !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.:".contains(&b))
+        });
     let hosting = |j: &Value| {
         if j["self_hosted"] == true {
             "self-hosted"
@@ -209,7 +212,8 @@ impl Hub {
                     .map(|j| locate(status, &repo, j))
                     .collect();
                 let mut brief = json!({"repo":repo,"run_id":key.1,"attempt":key.2,"pr":pr,"sha":sha,
-                    "jobs":clues,"job_count":items(&run["jobs"]).count(),"fresh":fresh});
+                    "jobs":clues,"job_count":items(&run["jobs"]).count(),"fresh":fresh,
+                    "job_ids":items(&run["jobs"]).map(|j|number(j,"id")).collect::<Vec<_>>()});
                 let matches: BTreeMap<_, _> = items(&run["jobs"])
                     .filter_map(|j| membership.get(&(repo.clone(), number(j, "id"))))
                     .map(|incident| (text(incident, "id"), incident))
@@ -286,7 +290,7 @@ fn same_test<'a>(
 fn summary(case: &Value) -> Value {
     json!({"repo":case["repo"],"run_id":case["run_id"],"attempt":case["attempt"],
         "pr":case["pr"],"sha":case["sha"],"incident":case["incident"],"related_incidents":case["related_incidents"],"finding":case["jobs"][0]["finding"],
-        "jobs":case["job_count"],"fresh":case["fresh"],"job_ids":items(&case["jobs"]).map(|j|number(j,"job_id")).collect::<Vec<_>>()})
+        "jobs":case["job_count"],"fresh":case["fresh"],"job_ids":case["job_ids"]})
 }
 
 #[derive(Deserialize, PartialEq)]

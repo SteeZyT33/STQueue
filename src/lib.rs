@@ -1,20 +1,15 @@
 mod artifacts;
 mod attention;
+mod check;
 mod commands;
 mod dashboard;
 mod diagnostics;
 mod fleet;
-mod local_ai;
 mod profiles;
 mod worktrees;
 /// Fetch the read-only collector snapshot over loopback without another GitHub poll.
 pub fn local_status() -> Result<String, String> {
     dashboard::read_status(false)
-}
-/// Only typed inspector requests may cross the phone bridge. The session
-/// identifier comes from the viewer after authenticating the dedicated Pi key.
-pub fn phone_inspector(raw: &[u8], session: Option<&str>) -> Option<Vec<u8>> {
-    dashboard::phone_ai(&local_ai::packet(raw, session)?)
 }
 pub fn local_catchup() -> Result<String, String> {
     dashboard::get("/api/catchup")
@@ -84,10 +79,6 @@ struct Config {
     source: Option<(PathBuf, String)>,
 }
 fn config() -> Result<Option<(Config, bool)>, String> {
-    if env::args().nth(1).as_deref() == Some("benchmark") {
-        local_ai::benchmark::cli(&env::args().skip(2).collect::<Vec<_>>())?;
-        return Ok(None);
-    }
     if env::args().nth(1).as_deref() == Some("agent") {
         registry::cli(&env::args().skip(2).collect::<Vec<_>>())?;
         return Ok(None);
@@ -95,6 +86,9 @@ fn config() -> Result<Option<(Config, bool)>, String> {
     if env::args().nth(1).as_deref() == Some("reports") {
         reports::cli(&env::args().skip(2).collect::<Vec<_>>())?;
         return Ok(None);
+    }
+    if env::args().nth(1).as_deref() == Some("check") {
+        std::process::exit(check::cli(&env::args().skip(2).collect::<Vec<_>>())?);
     }
     if env::args().nth(1).as_deref() == Some("locate") {
         locator::cli(&env::args().skip(2).collect::<Vec<_>>())?;
@@ -132,12 +126,14 @@ fn config() -> Result<Option<(Config, bool)>, String> {
         match a.as_str() {
             "-h" | "--help" => {
                 println!("A    Agents\nstq agent drift [--json]    Permission changes and reference history\nstq agent preflight --help    Review proposed agent permissions\nstq agent --help    Register agents, inspect check-ins or revoke access");
+                println!(
+                    "stq check --help    Run a command, keep its log and print a short result"
+                );
                 println!("stq reports --help    Preview or manage automatic PR failure comments");
                 println!("stq locate JOB_ID [--json]    Rank likely commits and trace a failed pytest job\nN    Inbox\nstq attention [--json]    Current decisions, blockers and recovery steps");
                 println!("Ctrl+K or F2    Workflow controls\nF3              Worktrees and intent conflicts\nstq worktrees --help    Inspect open PRs, local checkouts and proposed behavior");
                 println!("stq usage [--json]    Local runner share and estimated GitHub costs");
                 println!("stq archive --help    Review main builds, copy or verify local archives");
-                println!("stq benchmark decisions [--tokens] [--json]    Replay local AI decisions offline");
                 println!("stq history [--config file.json] [--pr N] [--run ID] [--failed] [--limit N] [--json]");
                 println!("stq doctor [--json]    Check the collector and runner host\nstq diagnose [--repo owner/repo] [--pr N] [--run ID] [--job ID] [--json]\n");
                 println!("STQueue — S. Taylor Queue\n\nstq [--repo owner/repo]... [--config file.json] [--once | --serve]\nstq --json     Read the running local dashboard\nstq --summary  Compact capacity report for agents\n\nReads GitHub Actions via authenticated gh CLI. Repos on the command line\noverride the repos in stq.json beside the executable. Press W for the browser or ? for keys.");
@@ -456,7 +452,6 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                     KeyCode::Char('d' | 'D') => ui.change(5),
                     KeyCode::Char('x' | 'X') => ui.action('x'),
                     KeyCode::Char('m' | 'M') => ui.action('m'),
-                    KeyCode::Char('l' | 'L') if ui.tab == 5 => ui.action('l'),
                     KeyCode::Tab | KeyCode::Right => ui.change(ui.tab + 1),
                     KeyCode::BackTab | KeyCode::Left => ui.change(ui.tab + TABS.len() - 1),
                     KeyCode::Char('j') | KeyCode::Down => ui.shift(1),

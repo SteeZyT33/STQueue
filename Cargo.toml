@@ -1,6 +1,6 @@
 [package]
 name = "stqueue"
-version = "0.37.0"
+version = "0.38.0"
 edition = "2021"
 description = "STQueue — a terminal monitor for self-hosted GitHub Actions"
 license = "MIT"
@@ -44,6 +44,7 @@ serde_yaml_ng = "0.10"
 base64 = "0.22"
 time = { version = "0.3", features = ["parsing", "formatting", "local-offset"] }
 unicode-width = "0.2"
+roxmltree = "0.21"
 
 [profile.release]
 strip = true

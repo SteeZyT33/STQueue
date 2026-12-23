@@ -14,7 +14,7 @@ $zip = "$package.zip"
 if ((Test-Path -LiteralPath $package) -or (Test-Path -LiteralPath $zip)) {
     throw "Package exists. Choose a clean output directory before packaging $name."
 }
-New-Item -ItemType Directory -Path "$package\src\fleet", "$package\src\mobile\vendor", "$package\assets", "$package\skills\stqueue-ci\scripts" | Out-Null
+New-Item -ItemType Directory -Path "$package\src\fleet", "$package\src\fonts", "$package\src\mobile\vendor", "$package\assets", "$package\skills\stqueue-ci\scripts" | Out-Null
 foreach ($exe in 'stq.exe','STQueue.exe','stq-mobile.exe') {
     Copy-Item -LiteralPath (Join-Path $bin $exe) -Destination $package
 }
@@ -22,7 +22,7 @@ Copy-Item -LiteralPath (Join-Path $bin 'stq-mobile.exe') -Destination (Join-Path
 foreach ($file in 'LICENSE','README.md','GUIDE.md','SECURITY.md','CONTRIBUTING.md','AGENT-PREFLIGHT.md','MCP.md',
     'skills\stqueue-ci\scripts\setup_mcp.py','skills\stqueue-ci\scripts\stq_mcp.py',
     'STQueue Phone.cmd','phone.ps1','STQueue Remote.cmd','Stop STQueue Remote.cmd','remote.ps1','stq-agent.py','stq.example.json','integrations.example.json',
-    'skills\stqueue-ci\SKILL.md','skills\stqueue-ci\scripts\stq_ci.py','assets\dashboard.png','assets\stqueue.svg','src\fleet\manage.ps1','src\mobile\vendor\LICENSE') {
+    'skills\stqueue-ci\SKILL.md','skills\stqueue-ci\scripts\stq_ci.py','assets\dashboard.png','assets\stqueue.svg','src\fleet\manage.ps1','src\mobile\vendor\LICENSE','src\fonts\PLEX-LICENSE','src\fonts\VT323-LICENSE') {
     Copy-Item -LiteralPath $file -Destination (Join-Path $package $file)
 }
 # Collect notices from the pinned Windows dependency graph. Keep local paths out of the ZIP.

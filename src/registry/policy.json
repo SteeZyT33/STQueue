@@ -38,18 +38,6 @@
       }
     },
     {
-      "id": "diagnostics",
-      "name": "Review local CI summaries",
-      "description": "Use approved diagnostic summaries without repository, credential or network access.",
-      "target": {
-        "read": "none",
-        "write": "none",
-        "network": "restricted",
-        "admin": "no",
-        "secrets": "none"
-      }
-    },
-    {
       "id": "ci",
       "name": "Inspect CI",
       "description": "Read checks for one repository through an approved endpoint.",

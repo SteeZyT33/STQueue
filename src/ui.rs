@@ -296,10 +296,6 @@ impl Ui {
         if let Some(f) = self.rows().get(self.sel).and_then(|row| row.case) {
             let result = match k {
                 'x' => host::copy(&f.handoff, "Agent handoff"),
-                'l' if f.ai.is_some() => {
-                    host::open(&format!("http://127.0.0.1:47871/#explain/{}", f.info["id"]))
-                }
-                'l' => "No local model configured or evidence still pending".into(),
                 'm' if f.info["pr"].as_u64().is_some() && f.info["id"].as_u64().is_some() => {
                     host::open(&format!("http://127.0.0.1:47871/#handoff/{}", f.info["id"]))
                 }
@@ -446,7 +442,7 @@ impl Ui {
         } else {
             0
         };
-        let list_h = h - 13 - log_h - self.ai_height(h);
+        let list_h = h - 13 - log_h;
         self.pitch = if self.tab < 5 && self.tab != 3 && self.tab != 2 && list_h >= 16 {
             2
         } else {
@@ -849,7 +845,7 @@ impl Ui {
             if self.tab==7{
                 "Ctrl+K commands  ↑↓ select  Enter artifacts  W web  Q quit"
             }else if self.tab==5{
-                "I details  L local AI / 27B  X copy for agent  M PR handoff  G job  P PR"
+                "I details  X copy for agent  M PR handoff  G job  P PR"
             }else if w >= 121 {
                 "Ctrl+K commands  ↑↓ select  I details  G job  P PR  C SHA  Y URL  B repos  + add repo  F fails  U catch up  W web  R refresh  ? help"
             }else if w >= 108 {
@@ -1477,29 +1473,13 @@ impl Ui {
             GREEN,
         );
     }
-    fn ai_height(&self, h: usize) -> usize {
-        if self.tab == 5
-            && h >= 20
-            && self
-                .board
-                .diagnostics
-                .failures
-                .iter()
-                .any(|f| f.ai.is_some())
-        {
-            2
-        } else {
-            0
-        }
-    }
     fn diagnostic_view(&self, s: &mut Screen) {
         let w = s.w;
-        let extra = self.ai_height(s.h);
-        let y = s.h - 7 - extra;
+        let y = s.h - 7;
         let report = &self.board.diagnostics;
         let rows = self.rows();
         s.bg(5, 1, PANE);
-        s.bg(y, 5 + extra, PANE);
+        s.bg(y, 5, PANE);
         if self.tab == 6 {
             s.bold(
                 1,
@@ -1630,26 +1610,6 @@ impl Ui {
                 TEXT,
             );
             s.at(1, y + 4, w - 2, &format!("Next    {}", d.next), GREEN);
-            if let Some(ai) = f.ai.as_ref().filter(|_| extra > 0) {
-                let model = if ai.deep.is_some() { "27B" } else { "9B" };
-                if let Some(answer) = ai.deep.as_ref().or(ai.quick.as_ref()) {
-                    s.at(
-                        1,
-                        y + 5,
-                        w - 2,
-                        &format!("Local {model} · {}", answer.why),
-                        BLUE,
-                    );
-                    s.at(1, y + 6, w - 2, &format!("Check · {}", answer.check), TEXT);
-                } else {
-                    let message = match ai.state.as_str() {
-                        "quick" => "9B is explaining this failure…",
-                        "deep" => "27B is reviewing this failure…",
-                        _ => &ai.message,
-                    };
-                    s.at(1, y + 5, w - 2, &format!("Local AI · {message}"), SUB);
-                }
-            }
         } else {
             s.at(
                 1,

@@ -258,7 +258,10 @@ fn one_comment_survives_restart_retry_and_recovery() {
     run(&db, &s, &api);
     run(&db, &s, &api);
     assert_eq!(&*api.writes.borrow(), &["POST", "PATCH", "PATCH"]);
-    assert!(txt(&api.comments.borrow()[0], "body").contains("workflows passed"));
+    let comments = api.comments.borrow();
+    let body = txt(&comments[0], "body");
+    assert!(body.contains("workflows passed"));
+    assert!(body.contains("https://github.com/team/service/actions/runs/100/job/43"));
 }
 #[test]
 fn uncertain_writes_reconcile_and_manual_edits_are_preserved() {

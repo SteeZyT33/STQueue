@@ -76,7 +76,6 @@ const runInspector=(()=>{
       if(j.diagnosis){
         const d=j.diagnosis, note=node("div",null,"rd-note");
         note.append(node("b",d.title),node("p",d.evidence),node("p",d.next));job.append(note);
-        if(j.ai)window.LocalAI?.attach(job,{...j,repo:rec.repo,run_id:rec.run,attempt:rec.attempt},true);
       }
       if(!j.steps?.length)job.append(node("p",j.step||"No steps recorded","muted"));
       for(const [i,step] of (j.steps||[]).entries()){
@@ -143,11 +142,21 @@ const runInspector=(()=>{
     if(!rec)return;
     row.dataset.run=rec.run;
     row.tabIndex=0;row.setAttribute("aria-haspopup","dialog");row.setAttribute("aria-keyshortcuts","Enter");
-    row.title=(row.title?row.title+"\n":"")+"Double-click or press Enter for run details";
+    // Artifact rows and failure buttons already select on a click, so their details need a double-click.
+    const selects=files||row.matches("button");
+    row.title=(row.title?row.title+"\n":"")+(selects?"Double-click":"Click")+" or press Enter for run details";
     const id=[rec.repo,rec.run,rec.attempt,rec.jobId,rec.source,item.id].join("/");
     row.addEventListener("keydown",e=>{
       if(e.target===row && (e.key==="Enter"||e.key==="i")){e.preventDefault();open(rec,row)}
     });
+    row.dataset.row=id;
+    if(!selects){
+      row.addEventListener("click",e=>{
+        const control=e.target.closest("a,input,select,button,label");
+        if(!control&&!window.getSelection()?.toString())open(rec,row);
+      });
+      return;
+    }
     // The live table can be replaced between mouse presses. Require matching IDs even then.
     row.addEventListener("click",e=>{
       const control=e.target.closest("a,input,select,button,label");

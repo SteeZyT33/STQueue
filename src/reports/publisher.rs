@@ -265,7 +265,17 @@ fn deliver(
         return Err(CHANGED);
     }
     let body = if passed {
-        format!("### STQueue · Previously reported workflows passed\n\nGitHub reports successful checks for the workflows listed in this report on [\x60{}\x60](https://github.com/{}/commit/{}). Other checks may still be pending.",&b.head[..9],p.repo,b.head)
+        let jobs: Vec<_> = b
+            .jobs
+            .iter()
+            .map(|j| {
+                format!(
+                    "[job {}](https://github.com/{}/actions/runs/{}/job/{})",
+                    j.id, p.repo, j.run, j.id
+                )
+            })
+            .collect();
+        format!("### STQueue · Previously reported workflows passed\n\nGitHub reports successful checks on [\x60{}\x60](https://github.com/{}/commit/{}) for the workflows that contained these earlier failures: {}. Other checks may still be pending.",&b.head[..9],p.repo,b.head,jobs.join(", "))
     } else {
         compose::render(api, s, p, b)?
     };

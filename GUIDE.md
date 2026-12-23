@@ -4,6 +4,23 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## v0.38 · Local checks
+
+`stq check` runs a command, saves its full output and prints only the result, any failed test names, the first error and the last lines of a failure. Agents and scripts can use it in place of the command itself, because it returns the command's exit code. It needs no collector, configuration or GitHub access.
+
+```powershell
+.\stq.exe check -- cargo test
+.\stq.exe check --reuse -- cargo test
+.\stq.exe check --junit report.xml -- npx vitest run --reporter=junit --outputFile=report.xml
+```
+
+- The command always runs unless you add `--reuse`. With `--reuse`, STQueue skips it only if the newest matching run passed in the last 24 hours. The commit, folder, command and program file must match, and the Git checkout must have no local changes. Failures always run again.
+- STQueue cannot see changes to ignored files, environment variables, services or tools that the program starts. Leave `--reuse` off when those matter.
+- STQueue reads failed test names from Cargo, pytest and unittest output. For other tools, add `--junit FILE` with the JUnit report that the command writes. A report left over from an earlier run is ignored.
+- Printed lines and the excerpt in the receipt mask common token formats, URL logins and values named like a password or token. This is best effort, and the full log keeps the original text.
+- Logs and receipts stay in `%LOCALAPPDATA%\STQueue\checks`. They are never sent to the phone viewer or GitHub, and they are not removed automatically. Receipts include the command line, so keep secrets out of arguments.
+- Output appears when the command finishes. The command gets no keyboard input. PowerShell cmdlets and aliases need `pwsh -Command`.
+
 ## v0.37 · Resolution history
 
 Open [Inbox → Incidents](http://127.0.0.1:47871/attention#view=incidents) and choose **To review**. The two short revisions open the failed and passing jobs. **Compare changes** opens their GitHub comparison, which can include multiple commits. Check that the failing behavior was exercised again and that the relevant change explains the pass.
@@ -44,7 +61,7 @@ From **Inbox → PR reports** on the collector, choose a repository. **Preview o
 - STQueue waits at least 45 seconds to group failures. It verifies the current head, repository identity, open PR, failed job, latest completed workflow attempt and signed-in account with GitHub. Stale, ambiguous and inconclusive results are skipped.
 - Each comment shows up to six findings, with links to the jobs. Reports support named pytest failures and selected high-confidence infrastructure diagnoses. The locator adds a source link only with matching revision evidence. A suggested commit is a lead to reproduce. Separate jobs can have different causes.
 - STQueue updates its own comment for the latest qualifying set. If a retry succeeds on the same head, it can mark the previous report as passed after rechecking all reported workflows. A new head with no qualifying failures may leave the old report in place. Always check the linked SHA.
-- **Recent activity** shows the last outcome for each PR. A write with an uncertain response pauses further posting on that PR until STQueue can verify it. Edits to the comment stop automatic updates. **Disable reports** stops future publication without removing existing comments. It cannot recall an in-flight request.
+- **Recent activity** shows the last outcome for each PR. A write with an uncertain response pauses further posting on that PR until STQueue can verify it. Edits to the comment stop automatic updates. GitHub has no conditional update, so an edit saved in the moment between the last check and an update can be replaced. The earlier text stays in the comment's edit history on GitHub. **Disable reports** stops future publication without removing existing comments. It cannot recall an in-flight request.
 
 The **Post to PR** manual draft, agent claims and paired viewer are separate. Automatic reporting never asks an agent to make changes, starts a rerun or assigns a user.
 
@@ -69,7 +86,7 @@ Open **Inbox** or run `stq agent cases --json` to check who is investigating eac
 
 - STQueue uses the recent failures visible in the Inbox. These cover the last 24 hours on current PR heads and the latest observed default-branch push. Samples can miss older runs, other branches, new pushes or changes between polls. Check freshness when a repository scan is incomplete.
 - One agent session can claim each repository, run and attempt. The database serializes competing requests. The dashboard is a snapshot and may lag by a few seconds. A profile may hold six current claims. Each lasts 15 minutes and can be renewed. A retry has a new attempt number. Superseded cases drop out of the Inbox.
-- The brief includes up to eight failed jobs, a possible pytest location, other matching failures in retained history and a previous passing job when the same workflow, job, branch and PR were observed. **Same test** identifies up to six other open attempts in the same repository that name the same pytest case. Claimed attempts come first so you can coordinate a shared fix. A similar error can have several causes. Hosting distinguishes runner storage problems on GitHub from those on your own hardware.
+- The brief includes up to eight failed jobs, the first recognized pytest, Rust or unittest name, other matching failures in retained history and a previous passing job when the same workflow, job, branch and PR were observed. **Same test** identifies up to six other open attempts in the same repository that name the same pytest case. Claimed attempts come first so you can coordinate a shared fix. A similar error can have several causes. Hosting distinguishes runner storage problems on GitHub from those on your own hardware.
 - The collector uses local rules and history for this feature. It does not send logs to a model, edit source, start a rerun or post to GitHub. The owning agent can use the brief to choose a focused test and prepare a reviewed fix within its own permissions.
 
 ## v0.32.1 · Runner display names
@@ -78,112 +95,19 @@ STQueue uses the machine, operating system and slot in a name such as `STQ-DEV01
 
 Job records keep `runner` for the GitHub name and add `runner_display` when an alias applies. STQueue checks the job's repository, runner name and registration ID when available. Older records without an ID require a unique match in that repository. Hosted and unmatched jobs retain their original names. Local package cleanup still uses the original cache directory.
 
-## v0.32 · Benchmark local decisions
-
-Start the collector, then run the CLI on the same PC. The benchmark reads the current repository list over loopback and the matching local audit databases in read-only mode. It does not fetch logs, call a model, execute Pi tools, authorize investigations or populate the answer cache.
-
-```powershell
-.\stq.exe benchmark decisions
-.\stq.exe benchmark decisions --days 7 --tokens --json
-```
-
-Choose 1–14 days. The default is seven rolling days. Only recorded jobs are available. The benchmark can see older failures beyond the dashboard's per-repository list. Use JSON to review the proposed answer and verification question for each rule that matched. The report omits job identities, repository names, prompts and recorded model answers.
-
-**Read the groups separately.** These views can cover the same jobs.
-
-- **Completed local reviews** reconstructs calls from completed 9B and Pi receipts. Incomplete reviews are outside this sample. The excluded count covers other completed modes and incompatible receipts. A Pi review has a selector call and an explanation call. If the operator approved only one read, Rust can choose it directly. The replay keeps the final explanation and every selector with multiple choices.
-- **Cold-cache projection** skips superseded attempts and pending scans. It models one successful quick review for each unique prompt per repository, sharing results just as the collector does. It assumes capacity to finish the full queue. No manual Pi sessions are invented. Existing retries, interruptions and busy periods can change actual volume.
-- **With existing cache** uses the same projection after removing matches from the current on-disk answer cache. This row requires a valid local AI configuration and cache. A match depends on prompt facts, repository, model and executable stamps, and instruction text. The cache can include answers produced after a failure occurred.
-
-Three high-confidence rules cover Actions budget, artifact storage quota and exhausted disk space. Three experimental pytest rules require a specific log marker for a fixture mismatch, socket path length or schema dependency. Conflicting signals, bare assertions, timeouts and inconclusive scans stay with 9B. These are proposed explanations of the observed symptom. Review the sample answers before treating any match rate as a quality result.
-
-**Token counting** requires the trusted `llama-tokenize.exe` alongside the configured `llama-completion.exe`. STQueue passes each distinct prompt to the offline tokenizer over standard input with the current quick GGUF. Results cover raw prompt text only. Chat formatting, schemas, generated tokens, latency and monetary savings are outside this measurement. Without `--tokens`, token counts are null. A tokenizer failure stops measurement. The live queue, permission checks and 27B path are unchanged.
-
 ## v0.31 · Connect an iPhone away from home
 
 **STQueue Remote.cmd** runs a dedicated viewer behind [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). The Wi-Fi viewer and its pairing codes still work separately. Only use a trusted PC account and a phone you control.
 
 1. Install [Tailscale for iOS](https://tailscale.com/docs/install/ios). Sign in and allow the VPN. On the PC, launch **STQueue Remote.cmd**. It offers to install the [Windows client](https://tailscale.com/docs/install/windows) if necessary. Use the same personal Tailscale login on both devices.
-2. Confirm the intended iPhone by name and Tailscale address. A connected device in the selected account can be enrolled even when it is currently away. Select only a personal, untagged iOS device. This grants that device access to the mobile dashboard, including AI prompts and CI data, and the ability to enable Pi approvals.
+2. Confirm the intended iPhone by name and Tailscale address. A connected device in the selected account can be enrolled even when it is currently away. Select only a personal, untagged iOS device. This grants that device access to the mobile dashboard, including CI data.
 3. Review the private URL before enabling HTTPS. The certificate can publish the PC's full Tailscale DNS name in [certificate transparency logs](https://tailscale.com/docs/how-to/set-up-https-certificates). Rename the PC in Tailscale first if that name is sensitive. Enable MagicDNS and HTTPS in your tailnet if prompted. The launcher refuses a conflicting Serve or Funnel route on port 8443.
 4. With Tailscale connected on the phone, open the printed HTTPS URL in Safari. Turn Wi-Fi off temporarily to test cellular access. You can save the site to your Home Screen. If access fails, check that both devices are connected and tailnet policy permits the phone to reach the PC on TCP 8443.
-5. Go to **History → Failures → a job → AI Inspector → Enable Pi for 1 hour**. Choose the reads and confirm the one-time investigation. **End Pi access** ends this grant. Reloading also drops the key in this tab. You can start a new grant from the enrolled phone while away. The remote viewer has no file approvals, PC pairing, admin controls or desktop API routes.
+The remote viewer has no file approvals, PC pairing, admin controls or desktop API routes.
 
 Keep the PC awake. Leave the collector, remote viewer and Tailscale running. If you restart the PC, relaunch **STQueue Remote.cmd** and select your phone again. To remove access, use **Stop STQueue Remote.cmd**. It stops this viewer and removes the matching Serve mapping if it can verify it. Check `tailscale serve status` if the PC was disconnected. For a lost phone also remove the device from Tailscale.
 
 The remote phone backend binds to `127.0.0.1:47875` only. Port 47874 belongs to agent check-ins. Stop any older remote viewer with its matching launcher before upgrading. The new launcher refuses to replace a different Serve route. It checks forwarded HTTPS host, identity and source address against the selected phone and PC node IDs in Tailscale status. Identity lookups are cached for up to 15 seconds. A change to the DNS name or addresses may require restarting setup. The loopback interface is trusted. Never forward the PC dashboard, pairing listener, agent API or Wi-Fi viewer through Serve. Do not enable Funnel.
-
-## v0.30 · Review AI output and approve Pi from a phone
-
-On the same trusted private Wi-Fi, [pair the phone](#review-on-an-iphone) and choose **History → Failures → a job → AI Inspector**. The phone Inbox also links to the inspector on jobs with AI details. The regular QR lets you compare previous answers and expand prompts, selected reads, evidence, host samples and validated output. Treat this history as private.
-
-To authorize one investigation, follow these steps.
-
-1. On the PC, open [Connect](http://127.0.0.1:47872/connect) and choose **Pair for Pi investigations → Show Pi approval QR**. Scan that code in Safari and use the tab it opens.
-2. On the phone, open a failed job's **AI Inspector → Research with Pi**. Select the timing, recurrence or classifier summaries to allow. No boxes are preselected.
-3. Choose **Review selection**. Verify the repository, job, attempt and reads, then tap **Approve once & run** within 90 seconds. Choose **Back** to change the scope or close the inspector to discard the confirmation.
-4. Check the live history for a review marked **Approved once from a paired phone**. Both 9B model calls run on the PC. A busy runner, a stale snapshot or changed evidence can prevent the review. If a reply is lost, check history before submitting again.
-
-The Pi code grants up to one hour of Pi approvals, limited by the viewer session. Refreshing the tab drops this privilege. Showing a new Pi code replaces the previous Pi pairing. **Revoke Pi access** blocks new approvals without revoking the separate file-decision key or stopping a running investigation. Use **Stop review** on the PC to interrupt one. The phone cannot refresh 9B, run 27B or stop reviews. The viewer serves the page over HTTP on trusted private Wi-Fi only. Keep the QR private.
-
-## v0.29 · Audit local reviews
-
-Open a failed job on the PC and choose **AI Inspector** beside the local explanation. The picker shows the most recent 12 matching reviews. Expand a step to see the input STQueue sent to llama.cpp, the model settings and the validated output. The hardware figures are sampled across the PC and include concurrent workloads. A stopped or rejected review records its status without storing rejected text. Model reasoning is disabled.
-
-**Refresh 9B** requests a fresh explanation, useful when an older cached answer has no recorded history. A reused result shows its source job. An exact match requires the same repository, model configuration and normalized facts. The collector keeps up to 2,000 review records in the local explanation database. It prunes records older than 14 days on startup and on new reviews. The records are local troubleshooting history, editable by anyone with write access to that database.
-
-### Optional Pi investigations
-
-On a PC configured for local explanations, expand **Research with Pi**. Select the summary reads for this job attempt and choose **Approve once & run**. Nothing is selected by default.
-
-- **Timing** compares the job duration with the median and sample count.
-- **Recurrence** counts matching failures in this repository's diagnostic window and reports retry status.
-- **Signals** returns only the classifier's diagnostic markers.
-
-The first local 9B call selects one approved read or all approved reads. Pi Agent Core dispatches them in order. STQueue checks each request and supplies the selected results alongside the basic finding to a second 9B call. Expand the timeline to compare approved reads, actual reads and the result. A Pi review has its own history and leaves the automatic and 27B answers intact.
-
-The **Review local CI summaries** preflight preset must match. Pi reviews require idle runners throughout and check the 9B GPU and 6 GiB host-memory requirements before each model call. The 27B review still requires 16 GiB. **Stop review** interrupts a running Pi or 27B review. Closing the inspector leaves it running. Paired phones can inspect the audit history. Starting Pi from a phone requires [separate approval pairing](#v030--review-ai-output-and-approve-pi-from-a-phone).
-
-### Installing the Pi adapter
-
-Pi is optional. Install trusted Windows x64 Node.js 26.15 or later in the 26.x series with npm. From the matching trusted STQueue source checkout, provision the locked packages in a dedicated directory.
-
-```powershell
-$runtime = Join-Path $env:LOCALAPPDATA 'STQueue\pi\runtime'
-New-Item -ItemType Directory -Path $runtime -Force | Out-Null
-Copy-Item -LiteralPath 'integrations\pi\package.json','integrations\pi\package-lock.json' -Destination $runtime
-npm ci --prefix $runtime --omit=optional --ignore-scripts --no-fund
-node --test integrations/pi/review.test.mjs
-```
-
-Add `"pi": "D:/TrustedNode/node.exe"` with the real absolute Node executable path to the local AI settings below, then restart the collector. Remove that key to disable Pi. The release embeds the adapter code, while Node and the Pi dependencies are installed separately. The adapter uses a cleared environment, the Node permission model and a fixed pipe protocol. It reads its runtime folder and receives structured data from STQueue. It has no checkout tools, GitHub credential, shell or provider connection. Node permissions are guardrails for trusted code. Protect the entire runtime directory and configuration from other users and workflow jobs.
-
-## v0.28 · Explain a failed job locally
-
-Open **Details → Diagnostics → Failures** and pick a job. The original finding and suggested next check stay visible. **Local explanation · 9B** appears when the automatic analysis finishes. Choose **Dig deeper · 27B** while the runners are idle to compare a second explanation with the first. The longer review includes the attempt, job duration, historical median when available and frequency of similar failures. Verify both against the failed step before acting.
-
-The same control appears on failed jobs in the PC Inbox and run details. In the terminal or Windows viewer, press **6** to open Diagnose, **I** for the run or **L** to open that failure in the browser. A paired phone shows completed explanations in job details. Manual 9B refreshes and 27B reviews require the local dashboard. The `stq diagnose --json` command includes `failures[].ai` when configured. Neither model writes to GitHub, changes the finding, takes remediation actions or adds its answer to an agent handoff.
-
-### Optional setup for Windows and NVIDIA
-
-The default installation does not run or download models. To opt in, use a trusted Windows x64 CUDA build of llama.cpp with the matching runtime DLLs, an NVIDIA driver with `nvidia-smi.exe` in System32 and the text GGUF weights. Tested with llama.cpp b12977, Qwen3.5 9B Q4_K_M and Qwen3.8 27B UD-Q4_K_M on an 8 GiB GPU and 32 GiB of RAM. The launch options target this setup. Verify each download and keep the files outside monitored checkouts and runner workspaces.
-
-Create `%LOCALAPPDATA%\STQueue\local-ai.json` as UTF-8 without a BOM. Replace the example paths with trusted absolute paths. This setting allows execution of the specified binary. Protect the settings and binaries from other users and workflow jobs. Omit `deep` for 9B only. Include `wsl` when this host runs Linux workers inside WSL. Restart the collector to pick up changes.
-
-```json
-{
-  "completion": "D:/LocalModels/llama/llama-completion.exe",
-  "quick": "D:/LocalModels/Qwen3.5-9B-Q4_K_M.gguf",
-  "deep": "D:/LocalModels/Qwen3.8-27B-UD-Q4_K_M.gguf",
-  "wsl": "Ubuntu-24.04"
-}
-```
-
-The collector runs one below-normal-priority inference at a time. It checks host load, available RAM, GPU temperature and free video memory. 9B waits for at least 6 GiB of available RAM. 27B requires at least 16 GiB, current runner data, all monitored runners online and idle, and an empty queue. It checks Windows worker processes and the configured WSL distribution. If work starts or the snapshot goes stale, it stops the review when detected. You can request it again when idle. Polling can briefly overlap new work.
-
-Automatic reviews cover the current diagnostic window and skip jobs replaced by retries. Identical 9B inputs from one repository can reuse a result. On upgrade, the collector can refresh up to 24 test failures from the last seven days by reading two older jobs per poll. When a deep review lacks diagnostic signals, STQueue may read that job's log or annotations again via the GitHub CLI. Only built-in signal names, controlled labels, context keywords and numeric or Boolean facts enter the local prompt. Model responses are suggestions. They can miss context and contain mistakes.
-
-Results are cached locally in `%LOCALAPPDATA%\STQueue\explanations.sqlite`. Entries older than 14 days are pruned on startup. To turn off inference, remove or rename the local settings file and restart the collector. You can discard the explanation cache with the collector stopped. The normal history database remains independent.
 
 ## v0.27 · Hand off a PR
 
@@ -200,8 +124,8 @@ In the terminal, select a failure under **6 Diagnose**, then press **M** for the
 
 ## v0.26 · Choose how much to see
 
-- **[Daily brief](http://127.0.0.1:47871/)** opens by default. The heading counts paused actions waiting for approval. An access review means a policy deserves attention. A report from a linked conversation still needs verification. When data is stale or sampled, check the notice before acting.
-- **[Inbox](http://127.0.0.1:47871/attention)** groups failed runs within each repository. High-confidence disk errors stay separate by runner type. Other failures can have different causes. Choose a PR in the diagram or a run in the list for evidence, links, handoff and snooze. Snoozing one reminder for an hour changes only this browser. A waiting approval still counts while snoozed.
+- **[Board](http://127.0.0.1:47871/)** opens by default. The heading says whether the latest runs on each default branch passed in the last 24 hours and how many problems need you. Runs that name the same failed test appear as one problem. Select a problem for its evidence, last recorded pass and next step. **Go build** appears only when nothing is open and every check had data. When the collector stops, the Board keeps its last snapshot and says so. Type a PR number, a test name, `inbox`, `live`, `details` or `runners` at the `stq>` prompt to jump there.
+- **[Inbox](http://127.0.0.1:47871/attention)** lists each failure once. Runs that name the same failed test share one entry, and so do high-confidence disk errors on the same runner type. Choose an entry, then a run or PR in it, for evidence, links, handoff and snooze. Snoozing one reminder for an hour changes only this browser. A waiting approval still counts while snoozed.
 - **[Live board](http://127.0.0.1:47871/#live)** shows registered runner capacity and active jobs, including GitHub-hosted jobs. Those jobs need no local runner slot. Select a job to see its steps and GitHub link. The board reports when counts exceed the displayed sample. **This PC** reports the collector host even when filtering by repository.
 - **[Details](http://127.0.0.1:47871/#details)** keeps the original charts, Catch up, diagnostics, usage, queues and history. **Tools** opens runner management, agents, worktrees, conflict traces, artifacts and releases.
 
@@ -209,7 +133,7 @@ In the **Rust terminal**, press **W** for the browser or **N** for the grouped I
 
 ## v0.25 · Read job history across days
 
-In the desktop and terminal views, **Ended** and **Created** use local time in `MM/DD HH:MM` format. The same convention appears in the completed runs list, recent failures and each idle runner’s last job. Double-click a completed run for the year and seconds. **Run** and **Wait** remain durations. Live rows still show estimated time left.
+In the desktop and terminal views, **Ended** and **Created** use local time in `MM/DD HH:MM` format. The same convention appears in the completed runs list, recent failures and each idle runner’s last job. Select a completed run for the year and seconds. **Run** and **Wait** remain durations. Live rows still show estimated time left.
 
 ## v0.24 · Install missing template tools
 
@@ -282,7 +206,7 @@ Copy the relevant settings from `integrations.example.json` to `.local/integrati
 
 ## v0.20 · Releases across repositories
 
-Open **Tools → Releases** from Daily brief. With **All repositories** selected, STQueue shows a page of up to six monitored projects at a time. Pick a row to inspect a project. Use the repository selector to jump to another project. A single configured repository opens directly. **Release review** on a paired phone uses the same read-only data.
+Open **Tools → Releases** from the Board. With **All repositories** selected, STQueue shows a page of up to six monitored projects at a time. Pick a row to inspect a project. Use the repository selector to jump to another project. A single configured repository opens directly. **Release review** on a paired phone uses the same read-only data.
 
 GitHub's designated latest publication has priority. Without that pointer, the detail view shows the most recently published stable release in the sample, if available. Pre-releases, drafts, and Git tags remain separate. Tags without a matching sampled release do not establish a publication date. STQueue groups common version prefixes such as `cli/v1.0`, `api-v2.3`, and `@team/client@3.0.0`. These groups are inferred from tag names. Previous-release comparisons use an earlier published tag in the same group. The exact ref commit is used when available. A moving target branch never establishes which commit shipped.
 
@@ -303,7 +227,7 @@ Views are fetched on demand and cached for three minutes. The overview checks th
 
 ## v0.19.1 · Add a repository
 
-Press **+** on the PC or choose **+ Repo** beside the repository filter in [Daily brief](http://127.0.0.1:47871/#repositories). Enter `owner/repo`, paste an HTTPS GitHub repository URL or browse up to 50 recently pushed repositories using the PC's signed-in GitHub CLI. Selecting a suggestion checks access. Review the repository name, visibility, Actions access and runner count before choosing **Add repository**. A zero runner count is allowed.
+Press **+** on the PC or choose **+ Repo** beside the repository filter in [Board](http://127.0.0.1:47871/#repositories). Enter `owner/repo`, paste an HTTPS GitHub repository URL or browse up to 50 recently pushed repositories using the PC's signed-in GitHub CLI. Selecting a suggestion checks access. Review the repository name, visibility, Actions access and runner count before choosing **Add repository**. A zero runner count is allowed.
 
 STQueue appends the verified repository to the active config and starts monitoring it on the next poll. **View** selects it once the first sync completes. Existing repository selections remain available. Audit history is carried forward to the expanded repository list. Paired phones receive the new repository's activity automatically. Configuration changes are available on the PC only. This does not clone a repository, register a runner, grant permissions or change any workflows.
 
@@ -313,7 +237,7 @@ Starts with `--repo` overrides are read-only. An external settings edit during r
 
 Open **F3 → G** or [Git graph](http://127.0.0.1:47871/worktrees#graph/0) to follow real commit parents. Choose a checkout to highlight its ancestry. Search by branch, PR, subject or SHA, then press Enter to advance. Select a commit to inspect its parents, linked checkouts and recent CI. The graph reads up to 80 commits from HEAD, local worktree tips and their cached base. STQueue checks the origin and leaves the refs untouched. Remote tips outside that history appear separately.
 
-Use **F3 → L**, **Tools → Releases** on Daily brief, or [Release review](http://127.0.0.1:47871/worktrees#review/0) to compare GitHub's latest release with the default branch. Select a tag for release notes and comparisons. Deployment records show the latest attempt per exact environment name, plus an earlier success where available. GitHub status alone cannot verify the running software. Publishing and deployment remain in the existing workflows.
+Use **F3 → L**, **Tools → Releases** on the Board, or [Release review](http://127.0.0.1:47871/worktrees#review/0) to compare GitHub's latest release with the default branch. Select a tag for release notes and comparisons. Deployment records show the latest attempt per exact environment name, plus an earlier success where available. GitHub status alone cannot verify the running software. Publishing and deployment remain in the existing workflows.
 
 Review opens on demand and caches GitHub metadata for three minutes. The sample includes up to 50 recent releases plus the latest pointer and up to five environments from 50 deployments. For each environment it reads the newest status and checks at most two older attempts when needed. Missing permissions, failed lookups and absent records leave evidence gaps.
 
@@ -456,7 +380,7 @@ Failed jobs, failed steps, offline runners and collector errors use a red accent
 
 ## v0.7.1 · Run details
 
-Double-click a job or completed run to inspect its workflow attempt, branch, PR, commit, runner timings and steps. On the desktop and in the terminal, **I** opens the selected job's run, **↑/↓** scroll, **G** opens that attempt on GitHub and **Esc** returns. In the local browser, use **Enter** on a focused row. Artifact rows also open their run and show its files. When a package has no recorded attempt, the panel labels the latest attempt.
+Select a job or completed run to inspect its workflow attempt, branch, PR, commit, runner timings and steps. On the desktop and in the terminal, **I** opens the selected job's run, **↑/↓** scroll, **G** opens that attempt on GitHub and **Esc** returns. In the local browser, use **Enter** on a focused row. Artifact rows also open their run and show its files. When a package has no recorded attempt, the panel labels the latest attempt.
 
 The panel is a snapshot. Reopen it to update. STQueue uses the live board first and can request missing details from GitHub on demand. Skipped jobs are omitted, as on the board. Inspecting a row does not change artifact selections or start a workflow.
 
@@ -519,7 +443,7 @@ The report includes the exact commit, attempt, branch, PR when known, runner, fa
 
 The collector evaluates completed failures locally, using deterministic rules. It fetches the exact attempt's job list when a failed run in the local audit is missing job details. A background worker reads the failed job's log with authenticated `gh api`. It scans up to 8 MiB per job and falls back to failure annotations if a log cannot be read. A generic nonzero exit code yields **Inconclusive**. Missing evidence is retried up to three times, at least five minutes apart. The worker shares the collector's GitHub cooldown, backfills up to eight attempts and checks up to 12 logs per batch. The diagnostics worker never re-runs a workflow, changes permissions or sends evidence to a model.
 
-High confidence means an explicit error was found, such as a refused artifact upload due to quota or a Windows privilege error. Test failures get medium confidence because an assertion alone does not identify which component caused it. Recurrence counts use the latest 50 failed jobs, matching within a repository by the first recognized pytest identifier without parameters, or by the detected error kind. A match is a clue for investigation. Scans can miss a failure outside the byte limit or in an unsupported log format.
+High confidence means an explicit error was found, such as a refused artifact upload due to quota or a Windows privilege error. Test failures get medium confidence because an assertion alone does not identify which component caused it. Recurrence counts use the latest 50 failed jobs, matching within a repository by the first recognized pytest, Rust or unittest name without parameters, or by the detected error kind. A match is a clue for investigation. Scans can miss a failure outside the byte limit or in an unsupported log format.
 
 **Runner Doctor** checks current GitHub freshness, runner availability, unmatched self-hosted queues, WSL and Docker service state, estimated Windows/WSL clock offset with probe uncertainty, guest time sync when active, host resource pressure, free memory and collector drive space. It cannot impersonate a runner service account or certify a past execution environment. It never changes the machine.
 
@@ -615,7 +539,7 @@ Use **142 × 34** for eight runners with a second line per job. The minimum is 6
 
 ### Repositories
 
-Use **+ Repo** for additions. For a fresh install, start with [stq.example.json](stq.example.json) or save `{"repos":[]}` as `stq.json` beside the executable and add the first repository from Daily brief. Restart after manual edits. An empty `wsl` string disables the WSL and Docker checks. The configured WSL distribution is checked only if Windows lists it as running.
+Use **+ Repo** for additions. For a fresh install, start with [stq.example.json](stq.example.json) or save `{"repos":[]}` as `stq.json` beside the executable and add the first repository from the Board. Restart after manual edits. An empty `wsl` string disables the WSL and Docker checks. The configured WSL distribution is checked only if Windows lists it as running.
 
 `--config path\to\settings.json` chooses another settings file. Repeated `--repo` arguments override the repository list for one session. `--once` prints a snapshot and active job URLs to standard output and exits. Treat this output as private if your repositories are private.
 

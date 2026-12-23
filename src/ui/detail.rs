@@ -366,16 +366,6 @@ impl Inspector {
                     ),
                 ));
             }
-            for (name, key) in [("9B", "quick"), ("27B", "deep")] {
-                if let Some(why) = j["ai"][key]["why"].as_str() {
-                    lines.push((false, BLUE, format!("  Local {name} · {why}")));
-                    lines.push((
-                        false,
-                        TEXT,
-                        format!("  Check · {}", val(&j["ai"][key], "check")),
-                    ));
-                }
-            }
             let diag = &j["diagnosis"];
             for field in ["title", "evidence", "next"] {
                 if let Some(txt) = diag[field].as_str().filter(|v| !v.is_empty()) {

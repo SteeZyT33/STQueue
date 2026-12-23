@@ -1,5 +1,4 @@
 //! Opt-in STQueue mobile front end. The agent API remains loopback-only.
-mod inspector;
 mod tailnet;
 use crypto_secretbox::{
     aead::{Aead, KeyInit},
@@ -27,7 +26,6 @@ const BIN: &str = "application/octet-stream";
 const DENIED: &[u8] = b"Access denied";
 struct Session {
     tail: Option<tailnet::Gate>,
-    pi: Mutex<Option<inspector::Grant>>,
     reviewer: Mutex<Option<([u8; 32], Instant)>>,
     ip: Ipv4Addr,
     token: String,
@@ -59,7 +57,6 @@ impl Session {
         Ok(Self {
             tail,
             reviewer: Mutex::default(),
-            pi: Mutex::default(),
             ip,
             token: hex(&random::<16>()?),
             key: random()?,
@@ -193,38 +190,26 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
     }
     let host = remote.map_or_else(|| LOCAL.to_string(), Session::origin);
     if bytes.starts_with(b"POST ") {
-        let op = if tail.is_some() && bytes.starts_with(b"POST /tail-session HTTP/1.1\r\n") {
+        let op = if tail.is_some() {
             "tail-session"
-        } else if tail.is_some() && bytes.starts_with(b"POST /tail-pi HTTP/1.1\r\n") {
-            "tail-pi"
-        } else if bytes.starts_with(b"POST /inspector HTTP/1.1\r\n") {
-            "inspector"
-        } else if bytes.starts_with(b"POST /pi-review HTTP/1.1\r\n") {
-            "pi-review"
         } else if local {
             "pair-review"
         } else {
             "decision"
         };
+        let Some(s) = session else {
+            return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
+        };
         let size = std::str::from_utf8(&bytes)
             .ok()
-            .and_then(|h| post_headers(h, session, local, op));
+            .and_then(|h| post_headers(h, s, local, op));
         let Some(size) = size else {
             return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
         };
         let mut data = vec![0; size];
         reader.read_exact(&mut data)?;
-        if local && op == "inspector" {
-            if let Some(response) = stqueue::phone_inspector(&data, None) {
-                return reply(&mut stream, "200 OK", JSON, &response);
-            }
-            return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
-        }
-        let Some(s) = session else {
-            return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
-        };
         if tail.is_some() {
-            if op == "tail-session" && data == b"view" {
+            if data == b"view" {
                 return reply(
                     &mut stream,
                     "200 OK",
@@ -232,31 +217,9 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
                     format!("{}.{}", s.token, hex(&s.key)).as_bytes(),
                 );
             }
-            if op == "tail-pi" && data == b"enable" {
-                let grant = inspector::Grant::new()?;
-                let key = hex(&grant.key);
-                *s.pi.lock().unwrap() = Some(grant);
-                return reply(&mut stream, "200 OK", "text/plain", key.as_bytes());
-            }
-            if op == "tail-pi" && data == b"end" {
-                *s.pi.lock().unwrap() = None;
-                return reply(&mut stream, "200 OK", "text/plain", b"ended");
-            }
-            if !matches!(op, "inspector" | "pi-review") {
-                return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
-            }
+            return reply(&mut stream, "403 Forbidden", "text/plain", DENIED);
         }
         if local {
-            if data == b"revoke-pi" {
-                *s.pi.lock().unwrap() = None;
-                return reply(&mut stream, "200 OK", "text/plain", b"revoked");
-            }
-            if data == b"pair-pi" {
-                let grant = inspector::Grant::new()?;
-                let svg = s.code(&format!(".pi-{}", hex(&grant.key)))?;
-                *s.pi.lock().unwrap() = Some(grant);
-                return reply(&mut stream, "200 OK", "image/svg+xml", svg.as_bytes());
-            }
             if data == b"revoke" {
                 *s.reviewer.lock().unwrap() = None;
                 return reply(&mut stream, "200 OK", "text/plain", b"revoked");
@@ -266,12 +229,6 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
                 let svg = s.code(&format!(".{}", hex(&key)))?;
                 *s.reviewer.lock().unwrap() = Some((key, Instant::now()));
                 return reply(&mut stream, "200 OK", "image/svg+xml", svg.as_bytes());
-            }
-        } else if matches!(op, "inspector" | "pi-review") {
-            if let Some(response) =
-                inspector::exchange(s, op == "pi-review", &data, stqueue::phone_inspector)
-            {
-                return reply(&mut stream, "200 OK", BIN, &response);
             }
         } else if let Some(answer) = decision(s, &data, stqueue::phone_decision) {
             return reply(&mut stream, "200 OK", BIN, &answer);
@@ -287,9 +244,6 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
     };
     let (mime, body): (&str, &[u8]) = match path {
         Some("/") => (HTML, include_bytes!("phone.html")),
-        Some("/local-ai.js") => (JS, include_bytes!("../local-ai.js")),
-        Some("/local-ai.css") => ("text/css", include_bytes!("../local-ai.css")),
-        Some("/phone-ai.js") => (JS, include_bytes!("phone-ai.js")),
         Some("/mobile.js") => (JS, include_bytes!("mobile.js")),
         Some("/catchup.js") => (JS, include_bytes!("../catchup.js")),
         Some("/lens.js") => (JS, include_bytes!("../lens.js")),
@@ -308,6 +262,14 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
         Some("/activity.js") => (JS, include_bytes!("../worktrees/activity.js")),
         Some("/activity.css") => ("text/css", include_bytes!("../worktrees/activity.css")),
         Some("/handoff.js") => (JS, include_bytes!("../handoff.js")),
+        Some("/theme.css") => ("text/css", include_bytes!("../theme.css")),
+        Some("/plex-mono-400.woff2") => {
+            ("font/woff2", include_bytes!("../fonts/plex-mono-400.woff2"))
+        }
+        Some("/plex-mono-700.woff2") => {
+            ("font/woff2", include_bytes!("../fonts/plex-mono-700.woff2"))
+        }
+        Some("/vt323.woff2") => ("font/woff2", include_bytes!("../fonts/vt323.woff2")),
         Some("/mobile.css") => ("text/css", include_bytes!("mobile.css")),
         Some("/nacl.js") => (JS, include_bytes!("vendor/nacl-fast.min.js")),
         Some("/manifest.webmanifest") => (
@@ -369,36 +331,21 @@ fn respond(mut stream: TcpStream, session: Option<&Session>, local: bool) -> io:
 fn control_headers(raw: &str, s: &Session, local: bool) -> Option<usize> {
     post_headers(
         raw,
-        Some(s),
+        s,
         local,
         if local { "pair-review" } else { "decision" },
     )
 }
-fn allowed_post(local: bool, tail: bool, op: &str) -> bool {
-    match (local, tail) {
-        (false, true) => matches!(op, "inspector" | "pi-review" | "tail-session" | "tail-pi"),
-        (true, false) => matches!(op, "inspector" | "pair-review"),
-        (false, false) => matches!(op, "inspector" | "pi-review" | "decision"),
-        _ => false,
-    }
-}
-fn post_headers(raw: &str, session: Option<&Session>, local: bool, op: &str) -> Option<usize> {
-    if !raw.ends_with("\r\n\r\n") || session.is_some_and(|s| s.expired()) {
+fn post_headers(raw: &str, s: &Session, local: bool, op: &str) -> Option<usize> {
+    if !raw.ends_with("\r\n\r\n") || s.expired() {
         return None;
     }
-    let tail = !local && session.is_some_and(|s| s.tail.is_some());
-    if !allowed_post(local, tail, op) {
-        return None;
-    }
+    let tail = !local && s.tail.is_some();
     let mut lines = raw.lines();
     if lines.next()? != format!("POST /{op} HTTP/1.1") {
         return None;
     }
-    let host = if local {
-        LOCAL.to_owned()
-    } else {
-        session?.origin()
-    };
+    let host = if local { LOCAL.to_owned() } else { s.origin() };
     let mut fields = std::collections::HashMap::new();
     for line in lines.take_while(|l| !l.is_empty()) {
         let (name, value) = line.split_once(':')?;
@@ -420,7 +367,7 @@ fn post_headers(raw: &str, session: Option<&Session>, local: bool, op: &str) -> 
             .is_some_and(|v| *v != "same-origin")
         || (!local
             && op != "tail-session"
-            && *fields.get("authorization")? != format!("Bearer {}", session?.token))
+            && *fields.get("authorization")? != format!("Bearer {}", s.token))
     {
         return None;
     }
@@ -428,14 +375,7 @@ fn post_headers(raw: &str, session: Option<&Session>, local: bool, op: &str) -> 
         .get("content-length")?
         .parse::<usize>()
         .ok()
-        .filter(|n| {
-            (1..=if matches!(op, "inspector" | "pi-review") {
-                1024
-            } else {
-                512
-            })
-                .contains(n)
-        })
+        .filter(|n| (1..=512).contains(n))
 }
 fn decision(s: &Session, data: &[u8], apply: impl FnOnce(&[u8]) -> bool) -> Option<Vec<u8>> {
     if data.len() < 40 || s.expired() {
@@ -525,24 +465,6 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn tailnet_post_scope_excludes_local_pairing_and_file_decisions() {
-        for op in [
-            "decision",
-            "pair-review",
-            "refresh",
-            "local-ai",
-            "artifacts",
-            "fleet",
-        ] {
-            assert!(!allowed_post(false, true, op))
-        }
-        for op in ["tail-session", "tail-pi"] {
-            assert!(allowed_post(false, true, op));
-            assert!(!allowed_post(true, false, op));
-            assert!(!allowed_post(false, false, op));
-        }
-    }
     fn trial() -> Session {
         Session::create(Ipv4Addr::new(192, 168, 4, 5)).unwrap()
     }
@@ -680,21 +602,6 @@ mod approval_tests {
         let s = Session::create(Ipv4Addr::new(192, 168, 7, 8)).unwrap();
         let h = s.origin();
         let headers=format!("POST /decision HTTP/1.1\r\nHost: {h}\r\nOrigin: http://{h}\r\nX-STQueue: decision\r\nContent-Type: application/octet-stream\r\nContent-Length: 74\r\nAuthorization: Bearer {}\r\n\r\n",s.token);
-        for op in ["inspector", "pi-review"] {
-            let request = headers.replace("decision", op);
-            assert_eq!(post_headers(&request, Some(&s), false, op), Some(74));
-            for invalid in [
-                request.replace("Origin:", "Other:"),
-                request.replace("Bearer ", "Bearer x"),
-                request.replace("74\r\nAuthorization", "1090\r\nAuthorization"),
-                request.replace("X-STQueue:", "Other:"),
-                request.replace(&format!("/{op}"), "/decision"),
-            ] {
-                assert!(post_headers(&invalid, Some(&s), false, op).is_none())
-            }
-            assert!(post_headers(&request, None, false, op).is_none());
-            assert!(post_headers(&request, Some(&s), true, op).is_none());
-        }
         assert_eq!(control_headers(&headers, &s, false), Some(74));
         assert_eq!(control_headers(&headers, &s, true), None);
         for bad in [

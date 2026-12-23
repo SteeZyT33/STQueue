@@ -3,18 +3,9 @@ mod doctor;
 pub(crate) mod incidents;
 pub(crate) mod resolutions;
 mod store;
+pub(crate) use classify::strip_ansi;
+pub(crate) use store::carry_forward;
 pub use store::history;
-pub(crate) use store::{carry_forward, replay_failures};
-
-/// Refresh legacy test evidence for a local model review. Return only
-/// classifier-owned signal names, never paths, test identifiers or raw bytes.
-pub(crate) fn review_signals(api: &crate::github::Client, repo: &str, id: u64) -> Vec<String> {
-    if api.cooling_down() {
-        return Vec::new();
-    }
-    let (bytes, source) = api.evidence(repo, id);
-    classify::analyze("failure", &bytes, source).signals
-}
 
 use crate::{github::Client, host::Host, model::*};
 use serde::{Deserialize, Serialize};
@@ -31,8 +22,6 @@ pub struct Failure {
     pub diagnosis: classify::Finding,
     pub similar: usize,
     pub handoff: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ai: Option<crate::local_ai::View>,
 }
 impl Failure {
     pub fn field(&self, name: &str) -> &str {
@@ -88,7 +77,7 @@ pub struct Engine {
     last: i64,
 }
 impl Engine {
-    pub fn new(path: Option<PathBuf>, repos: &[String], api: Client, local_ai: bool) -> Self {
+    pub fn new(path: Option<PathBuf>, repos: &[String], api: Client) -> Self {
         let (send, rx) = mpsc::sync_channel::<Batch>(1);
         let (out, results) = mpsc::channel();
         let allowed = repos.to_vec();
@@ -123,11 +112,7 @@ impl Engine {
                     publish(&db)?;
                     db.backfill(&api)?;
                     publish(&db)?;
-                    db.scan(&api, || publish(&db))?;
-                    if local_ai && db.refresh_test_signals(&api)? {
-                        publish(&db)?;
-                    }
-                    Ok::<_, rusqlite::Error>(())
+                    db.scan(&api, || publish(&db))
                 })();
                 if result.is_err() {
                     let _ = out.send((
@@ -265,18 +250,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
             println!("{}", report.warning)
         }
         for f in report.failures {
-            println!("\n{}", safe_brief(&f.handoff));
-            if let Some(ai) = f.ai {
-                for (label, a) in [("9B", ai.quick), ("27B", ai.deep)] {
-                    if let Some(a) = a {
-                        println!(
-                            "Local {label} · {}\nCheck · {}",
-                            safe(&a.why),
-                            safe(&a.check)
-                        )
-                    }
-                }
-            }
+            println!("\n{}", safe_brief(&f.handoff))
         }
     }
     Ok(())

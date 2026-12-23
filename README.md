@@ -15,17 +15,15 @@ _The Details view with simulated job and resource data. The examples use fiction
 - **Has this failed before?** [Resolution history](GUIDE.md#v037--resolution-history) links failed and passing jobs to the changes between them. Verify a fix locally to include that evidence in future agent investigations.
 - **Several PRs are failing together.** Open [Inbox → Incidents](GUIDE.md#v036--incidents) to compare seven days of evidence, see who owns the investigation and follow each failure back to its job.
 - **The same test fails on several PRs.** Preview a diagnosis in **Inbox → PR reports**. For private repositories you can opt into one automatic comment per PR with job links, related failures and source evidence where available.
-- **You want a second opinion.** [Optional local models](GUIDE.md#v028--explain-a-failed-job-locally) explain failures automatically with 9B. Choose **Dig deeper · 27B** when the runner pool is idle. Open [AI Inspector](GUIDE.md#v029--audit-local-reviews) on the PC to check the evidence, prompt, host load and answer, or authorize an optional Pi investigation.
-- **Would a rule save model calls?** Run [the local decision benchmark](GUIDE.md#v032--benchmark-local-decisions) to compare completed AI reviews with a replay of recent failures. The optional tokenizer counts raw input without generating answers.
 - **A project needs a new runner.** Save a template for its platform, labels, tools and capacity. Review any host-wide dependency changes before registering a runner for a trusted private repository.
 
-One Rust collector powers the terminal and browser. A paired phone can show progress, [inspect AI reviews and approve Pi investigations](GUIDE.md#v030--review-ai-output-and-approve-pi-from-a-phone). [Connect from outside your home network](GUIDE.md#v031--connect-an-iphone-away-from-home) through Tailscale Serve. File decisions use a separate Wi-Fi pairing. GitHub still schedules jobs.
+One Rust collector powers the terminal and browser. A paired phone can show progress. [Connect from outside your home network](GUIDE.md#v031--connect-an-iphone-away-from-home) through Tailscale Serve. File decisions use a separate Wi-Fi pairing. GitHub still schedules jobs.
 
 ## What you can do
 
 | View | Useful for |
 | --- | --- |
-| Daily brief | See pending agent approvals, the highest priority review and a short list of issues. |
+| Board | See whether the default branch is green, what needs you first and the evidence behind it. |
 | Inbox | See who's investigating, compare similar failures and previous passes, or review a PR handoff. |
 | [Bug locator](GUIDE.md#v034--bug-locator) | Trace a named pytest failure to source lines, rank commits and see which changes were already in the PR base. |
 | [Agent skill](AGENT-PREFLIGHT.md#share-ci-investigations) | Reserve a failed attempt across machines. An optional Claude Code hook catches duplicate log reads. |
@@ -62,7 +60,7 @@ if (!(Test-Path -LiteralPath .\stq.json)) {
 .\stq.exe --serve
 ```
 
-If GitHub CLI needs authentication, run `gh auth login` on your own PC. Keep the collector running. Open [Daily brief](http://127.0.0.1:47871/) and choose **+ Repo**. Enter a repository as `owner/name`. In a second terminal, use `.\stq.exe --summary` for a compact status report or `.\stq.exe --json` for the full snapshot.
+If GitHub CLI needs authentication, run `gh auth login` on your own PC. Keep the collector running. Open [Board](http://127.0.0.1:47871/) and choose **+ Repo**. Enter a repository as `owner/name`. In a second terminal, use `.\stq.exe --summary` for a compact status report or `.\stq.exe --json` for the full snapshot.
 
 For the interactive terminal, run `.\stq.exe` and press **?** for keys or **W** for the browser. Use **Q** to exit. To enable Linux checks, set `wsl` to the name of a running WSL distribution as shown in [stq.example.json](stq.example.json), then restart the collector. Windows service diagnostics and runner management use PowerShell 7. WSL tools require a running guest with systemd.
 

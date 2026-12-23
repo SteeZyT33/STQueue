@@ -35,7 +35,7 @@ fn finding(
         signals: vec![],
     }
 }
-fn strip_ansi(line: &str) -> String {
+pub(crate) fn strip_ansi(line: &str) -> String {
     let mut out = String::new();
     let mut chars = line.chars().take(4096).peekable();
     while let Some(c) = chars.next() {
@@ -73,8 +73,37 @@ fn test_name(node: &str) -> Option<String> {
         Some(name.into())
     }
 }
+// Names only. Rust and unittest print no parameters or assertion text on these lines.
+fn other_test(line: &str) -> Option<(&'static str, Option<String>)> {
+    let valid = |name: &str| {
+        (name.len() <= 200
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.:".contains(&b)))
+        .then(|| name.to_owned())
+    };
+    if let Some(node) = line
+        .strip_prefix("test ")
+        .and_then(|s| s.strip_suffix(" ... FAILED"))
+    {
+        let name = node.split(" - ").next().unwrap_or("");
+        return Some(("cargo", valid(name).filter(|n| !n.contains('.'))));
+    }
+    let (name, class) = line
+        .strip_prefix("FAIL: ")
+        .or_else(|| line.strip_prefix("ERROR: "))?
+        .strip_suffix(')')?
+        .split_once(" (")?;
+    if !name.starts_with("test") {
+        return None;
+    }
+    // Python 3.11 and later repeat the method name inside the brackets.
+    let class = class.strip_suffix(&format!(".{name}")).unwrap_or(class);
+    Some(("unittest", valid(&format!("{class}.{name}"))))
+}
 pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
     let mut names = Vec::new();
+    let mut others = Vec::new();
     let mut signals = Vec::new();
     let (
         mut cases,
@@ -121,6 +150,7 @@ pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
                 }
             }
         }
+        others.extend(other_test(msg));
         let line = msg.to_ascii_lowercase();
         if line.starts_with("##[command]")
             || line.starts_with("##[group]")
@@ -277,6 +307,38 @@ pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
         f.signature = format!("pytest:{}", names[0]);
         return f;
     }
+    if let Some((kind, _)) = others.first() {
+        let kind = *kind;
+        let (title, what) = if kind == "cargo" {
+            ("Rust test failure", "Rust test")
+        } else {
+            ("Python test failure", "Python test")
+        };
+        let count = others.iter().filter(|o| o.0 == kind).count();
+        let mut names: Vec<_> = others
+            .into_iter()
+            .filter(|o| o.0 == kind)
+            .filter_map(|o| o.1)
+            .collect();
+        names.dedup();
+        let mut f = make(
+            "Tests",
+            title,
+            "Medium",
+            format!(
+                "{count} failed {what}{}. {}{}",
+                if count == 1 { "" } else { "s" },
+                names.iter().take(3).cloned().collect::<Vec<_>>().join(" · "),
+                if names.len() > 3 { " · more in GitHub" } else { "" }
+            )
+            .trim_end(),
+            "Run the named test at this commit. Compare the same SHA on another runner before attributing the failure to code or the host.",
+        );
+        if let Some(name) = names.first() {
+            f.signature = format!("{kind}:{name}");
+        }
+        return f;
+    }
     if build {
         return make(
             "Build",
@@ -352,6 +414,35 @@ mod tests {
             vec!["Unix socket path too long", "assertion failed"]
         );
         assert!(!serde_json::to_string(&f).unwrap().contains("private"));
+    }
+    #[test]
+    fn names_rust_and_unittest_failures() {
+        let f = scan(
+            "2026-12-22T04:12:05.0000000Z test worktrees::tests::single_use ... FAILED\n\
+             test worktrees::tests::other ... ok\n\
+             thread 'worktrees::tests::single_use' panicked at src/a.rs:1:1:\n\
+             assertion failed: private_value\nerror: test failed, to rerun pass `--lib`",
+        );
+        assert_eq!(f.signature, "cargo:worktrees::tests::single_use");
+        assert_eq!(f.title, "Rust test failure");
+        assert!(!serde_json::to_string(&f).unwrap().contains("private"));
+        for line in [
+            "FAIL: test_sum (test_math.Sums)",
+            "ERROR: test_sum (test_math.Sums.test_sum)",
+        ] {
+            assert_eq!(scan(line).signature, "unittest:test_math.Sums.test_sum");
+        }
+        // A documentation test has no plain name. A broken runner still comes first.
+        let doc = scan("test src/lib.rs - parse (line 5) ... FAILED");
+        assert_eq!(doc.signature, "Rust test failure");
+        assert_eq!(
+            scan("test a::b ... FAILED\nerror: no space left on device").category,
+            "Runner"
+        );
+        assert_eq!(
+            scan("ERROR: could not connect (retrying)").category,
+            "Unknown"
+        );
     }
     #[test]
     fn retains_only_test_identifiers() {
