@@ -78,11 +78,11 @@ impl Ui {
         let (mut text, color) = if count("conflict") > 0 {
             (format!("F3 {} conflict", count("conflict")), RED)
         } else if partial {
-            ("F3 Check scan".into(), AMBER)
+            ("F3 Check scan".into(), YELLOW)
         } else if count("review") > 0 {
-            (format!("F3 {} review", count("review")), AMBER)
+            (format!("F3 {} review", count("review")), YELLOW)
         } else {
-            (format!("F3 {} overlap", count("overlap")), BLUE)
+            (format!("F3 {} overlap", count("overlap")), AMBER)
         };
         if running {
             text.push('…')
@@ -213,15 +213,15 @@ impl Palette {
     }
     fn menu(&self) -> Vec<(Cmd, &'static str, Color)> {
         let mut list = vec![
-            (Cmd::Run, "Run workflow on a branch", GREEN),
+            (Cmd::Run, "Run workflow on a branch", AMBER),
             (
                 Cmd::Inspect,
                 "Worktrees · PR overlap and intent conflicts",
-                BLUE,
+                AMBER,
             ),
         ];
         if self.repos.len() > 1 {
-            list.push((Cmd::SelectRepo, "Switch repository", BLUE))
+            list.push((Cmd::SelectRepo, "Switch repository", AMBER))
         }
         if let Some(t) = &self.target {
             for a in [
@@ -238,7 +238,7 @@ impl Palette {
                     ))
                 }
             }
-            list.push((Cmd::Link, "Open this attempt on GitHub", BLUE))
+            list.push((Cmd::Link, "Open this attempt on GitHub", AMBER))
         }
         list.retain(|(_, s, _)| self.matches(s));
         list
@@ -549,7 +549,7 @@ impl Palette {
         let mut hint = "Enter select   ↑↓ move   Type to filter   Esc back";
         let mut description = "".to_owned();
         let mut input = format!("Search   {}▏", fit(&self.typed, width - 12, true));
-        let mut tint = GREEN;
+        let mut tint = AMBER;
         let mut selectable = true;
         let title = match &self.stage {
             Stage::Menu => {
@@ -571,7 +571,7 @@ impl Palette {
                     .repos
                     .iter()
                     .filter(|r| self.matches(r))
-                    .map(|r| (BLUE, r.clone()))
+                    .map(|r| (AMBER, r.clone()))
                     .collect();
                 "REPOSITORY"
             }
@@ -610,7 +610,7 @@ impl Palette {
                     let v = fit(&f.value, width - 32, true);
                     rows.push((
                         if f.required && v.is_empty() {
-                            AMBER
+                            YELLOW
                         } else {
                             TEXT
                         },
@@ -628,13 +628,13 @@ impl Palette {
                         ),
                     ));
                 }
-                rows.push((GREEN, "Review dispatch  →".into()));
+                rows.push((AMBER, "Review dispatch  →".into()));
                 hint = "Enter next   ↑↓ field   ←→ change   Ctrl+U clear   Esc back";
                 "INPUTS"
             }
             Stage::Review(r) => {
                 selectable = false;
-                tint = AMBER;
+                tint = YELLOW;
                 description = format!(
                     "{}  ·  Confirm only after checking this target",
                     r.request.title()
@@ -652,21 +652,21 @@ impl Palette {
                             TEXT,
                             &format!("{}   ·   Run {}   ·   Attempt {}", t.name, t.run, t.attempt),
                         );
-                        line(BLUE, &format!("{}   ·   {}", t.branch, t.commit));
+                        line(AMBER, &format!("{}   ·   {}", t.branch, t.commit));
                         match a {
                             Action::Cancel => line(
                                 RED,
                                 "Cancel the entire workflow, including other running jobs.",
                             ),
                             Action::RetryJob => line(
-                                AMBER,
+                                YELLOW,
                                 &format!("Job {} · {} and dependent jobs", t.job, t.job_name),
                             ),
                             Action::RetryAll => {
-                                line(AMBER, "All jobs can run again, including successful jobs.")
+                                line(YELLOW, "All jobs can run again, including successful jobs.")
                             }
                             Action::RetryFailed => {
-                                line(AMBER, "Retry failed jobs and their dependents.")
+                                line(YELLOW, "Retry failed jobs and their dependents.")
                             }
                         }
                     }
@@ -675,7 +675,7 @@ impl Palette {
                             TEXT,
                             &format!("{}  ·  {}", d.workflow.name, d.workflow.path),
                         );
-                        line(BLUE, &format!("{}  ·  {}", d.branch, d.commit));
+                        line(AMBER, &format!("{}  ·  {}", d.branch, d.commit));
                         for f in &d.fields {
                             line(
                                 TEXT,
@@ -693,7 +693,7 @@ impl Palette {
                     }
                 }
                 if !matches!(r.request, Request::Existing(Action::Cancel, _)) {
-                    line(AMBER,"This can spend Actions budget or trigger publishing or deployments. Review permissions and inputs.");
+                    line(YELLOW,"This can spend Actions budget or trigger publishing or deployments. Review permissions and inputs.");
                 }
                 "REVIEW"
             }
@@ -733,8 +733,8 @@ impl Palette {
         } else {
             self.selected.min(self.count.saturating_sub(self.limit))
         };
-        s.bg(0, 1, if tint == RED { BAD } else { PICK });
-        s.bold(1, 0, w - 16, &format!("STQ   /   {title}"), tint);
+        s.bg(0, 1, if tint == RED { BAD } else { BAR });
+        s.bold(1, 0, w - 16, &format!("STQ   /   {title}"), TEXT);
         s.right(w - 1, 0, 13, "[ Esc Back ]", TEXT);
         s.bold(
             2,
@@ -749,7 +749,7 @@ impl Palette {
                     .map(|t| format!("Run {} · Attempt {}", t.run, t.attempt))
                     .unwrap_or_default()
             ),
-            BLUE,
+            AMBER,
         );
         s.at(2, 2, w - 4, &description, SUB);
         s.bg(4, 1, PANE);
@@ -760,11 +760,11 @@ impl Palette {
         for (i, (c, line)) in rows.iter().enumerate().skip(self.first).take(self.limit) {
             let y = 6 + i - self.first;
             let pick = selectable && i == self.selected;
+            s.write(3, y, width, line, *c, pick);
             if pick {
-                s.bg(y, 1, if *c == RED { FAIL_PICK } else { PICK });
-                s.bold(1, y, 1, "›", *c)
+                s.bold(1, y, 1, "›", *c);
+                s.pick(0, y, w, 1)
             }
-            s.write(3, y, width, line, *c, pick)
         }
         if self.count > self.limit {
             s.right(
@@ -781,7 +781,7 @@ impl Palette {
             )
         }
         if !self.notice.is_empty() {
-            s.bold(2, h - 3, w - 4, &self.notice, AMBER)
+            s.bold(2, h - 3, w - 4, &self.notice, YELLOW)
         } else if let Stage::Fields(d) = &self.stage {
             if let Some(f) = d.fields.get(self.selected) {
                 wrap_hint(
@@ -792,7 +792,7 @@ impl Palette {
             }
         }
         s.bg(h - 1, 1, PANE);
-        s.at(1, h - 1, w - 2, hint, GREEN)
+        s.at(1, h - 1, w - 2, hint, AMBER)
     }
 }
 fn wrap_hint(s: &mut Screen, y: usize, text: &str) {

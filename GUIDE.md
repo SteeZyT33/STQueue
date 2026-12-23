@@ -4,6 +4,17 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
+## v0.39 · Board in the desktop app
+
+**STQueue.exe** and **stq.exe** now open on the Board, with the same ranking, wording and colors as [the web Board](http://127.0.0.1:47871/). Press **0** to return to it. The older views keep their keys.
+
+- **Needs you** lists open problems across the monitored repositories, most urgent first. Runs that name the same failed test, or report the same disk error, share one entry. Use **↑ / ↓** or click to see the evidence beside it.
+- **X** copies a report for an agent, **G** opens the job, **P** the pull request and **I** the run details. **N** opens the Inbox.
+- The lower panes show running and waiting jobs, this PC with the busy runners of each repository, and the last 24 hours of runs. Windows narrower than 100 columns or shorter than 27 rows show only the problems and their evidence.
+- Amber marks what you can act on. Green, yellow and red only report results.
+- Snoozing stays in the browser that set it. A snoozed item still appears on the desktop Board.
+- When the window attaches to a background collector older than v0.39, the Board says so instead of reporting that nothing is wrong. Restart that collector with the new version.
+
 ## v0.38 · Local checks
 
 `stq check` runs a command, saves its full output and prints only the result, any failed test names, the first error and the last lines of a failure. Agents and scripts can use it in place of the command itself, because it returns the command's exit code. It needs no collector, configuration or GitHub access.
@@ -547,6 +558,7 @@ Use **+ Repo** for additions. For a fresh install, start with [stq.example.json]
 
 | Key | Action |
 | --- | --- |
+| 0 | Open the Board: ranked problems, evidence, running jobs, this PC and the last 24 hours |
 | 1 | View self-hosted runners, current jobs and last known results |
 | 2 | See waiting jobs, oldest first |
 | 3 / F | Inspect recent history or toggle failures only |

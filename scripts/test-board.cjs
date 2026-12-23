@@ -86,6 +86,14 @@ const tests={
     await page.waitForFunction(()=>!document.querySelector(".bd-clear h1"));
     return page;
   },
+  async "counts runners that share an ID in different repositories"(b){
+    const data=fixture();
+    data.status.runners.push({id:1,repo:web,name:"w2",online:true,busy:false,os:"Linux"});
+    const page=await open(b,data);
+    await heading(page,"Go build.");
+    assert.match(await page.locator(".bd-clear").textContent(),/2 of 2 online/);
+    return page;
+  },
   async "never reports green without a result"(b){
     const page=await open(b,fixture([],[run(api,"passed")]));
     await heading(page,"No alarms.");

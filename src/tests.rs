@@ -1,6 +1,6 @@
 use crate::{
     model::*,
-    ui::{Ui, TABS},
+    ui::{Ui, BOARD, TABS},
 };
 use ratatui::{buffer::Buffer, layout::Rect};
 use serde_json::json;
@@ -99,6 +99,89 @@ pub(crate) fn board() -> Board {
         poll: 30,
         ..Board::default()
     }
+}
+/// Three repositories with one shared test failure, a full disk and an offline runner.
+pub(crate) fn problem_board() -> Board {
+    let mut b = board();
+    b.repos = vec![REPO.into(), "team/gadget".into(), "team/tools".into()];
+    for (repo, name, os) in [
+        ("team/gadget", "gadget-1", "Linux"),
+        ("team/gadget", "gadget-win", "Windows"),
+        ("team/tools", "tools-1", "Linux"),
+    ] {
+        let mut r = runner(name, false);
+        r.repo = repo.into();
+        r.os = os.into();
+        b.runners.push(r);
+    }
+    b.runners[4].status = "offline".into();
+    let t = now();
+    for (i, j) in b.jobs.iter_mut().filter(|j| !j.finished()).enumerate() {
+        j.created = t - 200;
+        if j.running() {
+            j.start = t - 150;
+            j.expected = Some((if i == 0 { 240 } else { 100 }, 5));
+        }
+    }
+    let failure = |id: &str, pr: u64, run: u64, test: &str, diagnosis: &str| {
+        json!({"id":id,"kind":"recovery","source":"GitHub Actions","repo":REPO,"pr":pr,
+            "branch":format!("topic-{pr}"),"sha":"0123456789abcdef0123456789abcdef01234567",
+            "pr_url":format!("https://github.com/{REPO}/pull/{pr}"),"run_id":run,"attempt":1,
+            "url":format!("https://github.com/{REPO}/actions/runs/{run}/attempts/1"),
+            "title":"unit tests failed","evidence":"1 failed pytest case.","since":t-1200,
+            "next":"Inspect the failing test at this commit.",
+            "jobs":[{"id":run*10,"name":"unit tests","runner":"box","self_hosted":true,"step":"Run unit tests",
+                "diagnosis":diagnosis,"confidence":"High","lead":{"test":test,"signals":["assertion failed"]},
+                "url":format!("https://github.com/{REPO}/actions/runs/{run}/job/{}",run*10)}]})
+    };
+    b.attention = Some(Attention {
+        items: vec![
+            json!({"id":"r","kind":"recovery","source":"Runner","repo":"team/tools","runner":"tools-1",
+                "title":"Runner offline","evidence":"GitHub reports tools-1 offline","since":t-60,
+                "next":"Check the host and runner service before restarting any jobs."}),
+            failure("d", 45, 92, "", "Disk space exhausted"),
+            failure(
+                "a",
+                43,
+                90,
+                "test_store.py::test_keeps_owner",
+                "Pytest failure",
+            ),
+            failure(
+                "b",
+                47,
+                91,
+                "test_store.py::test_keeps_owner",
+                "Pytest failure",
+            ),
+        ],
+        notes: vec![],
+    });
+    b.day = Some(
+        [
+            (REPO, "passed"),
+            (REPO, "failed"),
+            ("team/gadget", "recovered"),
+            ("team/tools", "other"),
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, (repo, outcome))| DayRun {
+            repo: (*repo).into(),
+            workflow: "CI".into(),
+            branch: if *outcome == "failed" {
+                "topic"
+            } else {
+                "main"
+            }
+            .into(),
+            pr: (*outcome == "failed").then_some(43),
+            end: t - 500 + i as i64,
+            outcome: (*outcome).into(),
+        })
+        .collect(),
+    );
+    b
 }
 fn screen(ui: &mut Ui, w: u16, h: u16) -> String {
     let mut buf = Buffer::empty(Rect::new(0, 0, w, h));
@@ -323,7 +406,7 @@ fn wide_layout_keeps_selection_on_refresh_and_shows_branch_context() {
     ] {
         assert!(view.contains(field), "missing {field}\n{view}");
     }
-    ui.click(16, 2);
+    ui.click(26, 2);
     assert_eq!(ui.tab, 1);
     assert!(screen(&mut ui, 142, 34).contains("Waiting for assignment"));
     ui.change(2);
@@ -457,7 +540,7 @@ fn wide_runner_rows_favor_job_text_over_a_long_progress_bar() {
         let row = view.lines().find(|s| s.contains("npm audit")).unwrap();
         assert!(row.contains("npm audit (web-app production dependencies)"));
         assert!(row.contains("push") && row.matches("main").count() == 1);
-        assert_eq!(row.chars().filter(|c| matches!(c, '▰' | '─')).count(), 22);
+        assert_eq!(row.chars().filter(|c| matches!(c, '▰' | '▱')).count(), 22);
     }
 }
 
@@ -668,7 +751,7 @@ fn failures_are_prominent_but_skips_delays_and_cancellations_are_not_errors() {
     let mut ui = Ui::default();
     ui.receive(b);
     let rect = Rect::new(0, 0, 142, 34);
-    let red = Color::Rgb(255, 128, 135);
+    let red = Color::Rgb(255, 107, 94);
     let mut buf = Buffer::empty(rect);
     ui.render(&mut buf);
     assert_eq!(buf[(30, 24)].fg, red);
@@ -865,4 +948,82 @@ fn local_checkout_rows_keep_paths_in_selected_details() {
         let output = screen(&mut ui, 144, 30);
         assert!(output.contains("C:/checkout-1") && !output.contains("C:/checkout-0"));
     }
+}
+
+#[test]
+fn board_leads_with_ranked_problems_and_their_evidence() {
+    let mut ui = Ui::default();
+    ui.receive(problem_board());
+    ui.change(BOARD);
+    let view = screen(&mut ui, 161, 38);
+    for part in [
+        "Main is green in widget and gadget. 3 problems need you.",
+        "Start here: test_keeps_owner fails on #43 and #47.",
+        "No main result in the last 24 hours for tools.",
+        "The same test failed on 2 PRs.",
+        "team/widget #43 and #47",
+        "No space left on device",
+        "Runner offline",
+        "2 running, 1 waiting",
+        "1 passed, 1 failed",
+        "1 offline",
+    ] {
+        assert!(view.contains(part), "{part}\n{view}");
+    }
+    for repo in ["widget", "gadget", "tools"] {
+        assert!(view.matches(repo).count() > 1, "{repo}\n{view}");
+    }
+    assert!(ui.headline.is_none());
+    ui.large = true;
+    screen(&mut ui, 161, 38);
+    assert!(ui.headline.is_some());
+}
+#[test]
+fn board_selection_stays_on_the_problem_when_ranking_changes() {
+    let mut ui = Ui::default();
+    let mut b = problem_board();
+    ui.receive(b.clone());
+    ui.change(BOARD);
+    screen(&mut ui, 161, 38);
+    ui.shift(1);
+    assert!(screen(&mut ui, 161, 38).contains("A self-hosted runner ran out of disk space."));
+    // Only the disk problem and the offline runner remain.
+    b.attention.as_mut().unwrap().items.truncate(2);
+    ui.receive(b.clone());
+    let view = screen(&mut ui, 161, 38);
+    assert!(view.contains("A self-hosted runner ran out of disk space."));
+    assert_eq!(ui.sel, 0);
+    // Rows open by mouse, and I opens the exact attempt.
+    ui.click(5, 10);
+    assert!(screen(&mut ui, 161, 38).contains("Check the host and runner service"));
+    ui.shift(-1);
+    b.runs.push(Finish::from_run(REPO, &b.jobs[0].run));
+    ui.receive(b);
+    ui.rotate();
+    assert_eq!(ui.repo, 1);
+    assert!(!screen(&mut ui, 161, 38).contains("Runner offline"));
+}
+#[test]
+fn board_never_gives_an_all_clear_without_evidence() {
+    let mut ui = Ui::default();
+    let mut b = problem_board();
+    b.runners.retain(|r| r.online());
+    b.attention = None;
+    ui.receive(b.clone());
+    ui.change(BOARD);
+    let view = screen(&mut ui, 161, 38);
+    assert!(view.contains("older version") && !view.contains("Go build"));
+    b.attention = Some(Attention::default());
+    ui.receive(b.clone());
+    let view = screen(&mut ui, 161, 38);
+    assert!(
+        view.contains("No alarms.") && !view.contains("Go build"),
+        "{view}"
+    );
+    b.day.as_mut().unwrap()[3].outcome = "passed".into();
+    ui.receive(b.clone());
+    assert!(screen(&mut ui, 161, 38).contains("Go build."));
+    b.error = true;
+    ui.receive(b);
+    assert!(screen(&mut ui, 161, 38).contains("This data is out of date."));
 }

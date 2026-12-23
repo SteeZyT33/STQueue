@@ -64,6 +64,9 @@ impl Ui {
         })
     }
     fn target(&self, i: usize) -> Option<(Key, u64)> {
+        if self.tab == BOARD {
+            return self.problem_target();
+        }
         let row = *self.rows().get(i)?;
         if let Some(f) = row.case {
             return Some((
@@ -85,7 +88,7 @@ impl Ui {
             j.data.id,
         ))
     }
-    fn open_detail(&mut self, (key, job): (Key, u64)) {
+    pub(super) fn open_detail(&mut self, (key, job): (Key, u64)) {
         let Some(data) = key.snapshot(&self.board) else {
             return;
         };
@@ -224,9 +227,9 @@ fn color(status: &str) -> Color {
     match status {
         s if failed_status(s) => RED,
         "success" => GREEN,
-        "in_progress" => BLUE,
+        "in_progress" => AMBER,
         "skipped" | "completed" => SUB,
-        _ => AMBER,
+        _ => YELLOW,
     }
 }
 fn val<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -257,7 +260,7 @@ impl Inspector {
         let (w, h) = (s.w, s.h);
         let run = &p.data.run;
         let status = val(run, "result");
-        s.bg(0, 1, PICK);
+        s.heading(0);
         s.bold(
             1,
             0,
@@ -266,7 +269,7 @@ impl Inspector {
                 "RUN DETAILS    {}   ·   Attempt {}",
                 p.key.id, p.key.attempt
             ),
-            GREEN,
+            TEXT,
         );
         s.right(w - 1, 0, 13, "[ Esc Back ]", TEXT);
         s.bg(1, 4, PANE);
@@ -278,7 +281,7 @@ impl Inspector {
             color(status),
         );
         s.bold(18, 1, w - 29, val(run, "workflow"), TEXT);
-        s.right(w - 1, 1, 10, &timing(&run["duration_s"]), GREEN);
+        s.right(w - 1, 1, 10, &timing(&run["duration_s"]), TEXT);
         let pr = run["pr"]
             .as_u64()
             .map(|n| format!("  ·  #{n}"))
@@ -293,7 +296,7 @@ impl Inspector {
                 val(run, "event"),
                 val(run, "branch")
             ),
-            BLUE,
+            AMBER,
         );
         s.at(
             1,
@@ -373,7 +376,7 @@ impl Inspector {
                         false,
                         match field {
                             "title" => RED,
-                            "next" => BLUE,
+                            "next" => AMBER,
                             _ => TEXT,
                         },
                         format!("  {txt}"),
@@ -410,9 +413,10 @@ impl Inspector {
                 .into(),
             ))
         }
-        s.at(1, 5, 13, "STATUS", SUB);
-        s.at(16, 5, w - 52, &format!("{} JOBS", jobs.len()), SUB);
-        s.at(w - 34, 5, 33, "RUNNER              WAIT      RUN", SUB);
+        s.heading(5);
+        s.at(1, 5, 13, "STATUS", TEXT);
+        s.at(16, 5, w - 52, &format!("{} JOBS", jobs.len()), TEXT);
+        s.at(w - 34, 5, 33, "RUNNER              WAIT      RUN", TEXT);
         let cap = h - 8;
         p.offset = p.offset.min(lines.len().saturating_sub(cap));
         for (i, (bold, c, text)) in lines.iter().skip(p.offset).take(cap).enumerate() {
@@ -455,7 +459,7 @@ impl Inspector {
             h - 1,
             w - 2,
             "Ctrl+K commands  G GitHub run ↗  ↑↓ scroll  Esc back  C SHA  Y link  P PR",
-            GREEN,
+            AMBER,
         );
         true
     }

@@ -66,7 +66,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use ui::{Ui, TABS};
+use ui::{Ui, BOARD, TABS};
 
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
@@ -312,6 +312,7 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
         client: poller.client(),
         syncing: true,
         web_active: true,
+        tab: BOARD,
         ..Default::default()
     };
     let (boards, results) = mpsc::channel();
@@ -374,6 +375,8 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                 }
                 if web.is_some() {
                     b.diagnostics = ui.board.diagnostics.clone();
+                    b.attention = ui.board.attention.take();
+                    b.day = ui.board.day.take();
                 }
                 ui.receive(b)
             } else {
@@ -449,6 +452,7 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                     KeyCode::Char('q' | 'Q') | KeyCode::Esc => break,
                     KeyCode::Char('?' | 'h' | 'H') => ui.help = true,
                     KeyCode::Char(n @ '1'..='8') => ui.change((n as usize) - ('1' as usize)),
+                    KeyCode::Char('0') => ui.change(BOARD),
                     KeyCode::Char('d' | 'D') => ui.change(5),
                     KeyCode::Char('x' | 'X') => ui.action('x'),
                     KeyCode::Char('m' | 'M') => ui.action('m'),
@@ -456,7 +460,7 @@ fn monitor(cfg: Config, desktop: bool) -> io::Result<()> {
                     KeyCode::BackTab | KeyCode::Left => ui.change(ui.tab + TABS.len() - 1),
                     KeyCode::Char('j') | KeyCode::Down => ui.shift(1),
                     KeyCode::Char('k') | KeyCode::Up => ui.shift(-1),
-                    KeyCode::Home => ui.sel = 0,
+                    KeyCode::Home => ui.shift(isize::MIN),
                     KeyCode::End => ui.shift(isize::MAX),
                     KeyCode::PageUp => ui.shift(-(ui.page as isize)),
                     KeyCode::PageDown => ui.shift(ui.page as isize),
