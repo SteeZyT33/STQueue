@@ -447,10 +447,21 @@ mod tests {
         }
         assert!(post(&path, &v, &req));
         assert!(!post(&path, &v, &req));
+        // The destination already tracks this pattern under another ID.
+        let pattern: String = db
+            .query_row("SELECT pattern FROM ci_incidents", [], |r| r.get(0))
+            .unwrap();
         drop(db);
+        database(&target)
+            .execute(
+                "INSERT INTO ci_incidents VALUES(?,?,'INC-OTHER',?,?)",
+                params![REPO, pattern, t - 200, t - 200],
+            )
+            .unwrap();
         carry_forward(&path, &target, &[REPO.into()]).unwrap();
         let db = Connection::open(&target).unwrap();
         let verified = view(&db, t);
+        assert_eq!(verified["incidents"][0]["id"], "INC-OTHER");
         assert_eq!(verified["incidents"][0]["resolutions"]["verified"], 1);
         assert_eq!(
             verified["incidents"][0]["resolutions"]["pairs"][0]["kind"],

@@ -227,8 +227,8 @@ fn independent_connections_racing_for_one_attempt() {
 
 fn incident_view(h: &Hub, shared: bool, other_job: bool, t: i64) -> Value {
     let mut inbox = json!({"stale":false,"items":[],"incidents":[{"id":"INC-demo","repo":R,
-        "shared":shared,"jobs":3,"prs":3,"members":[1,2,3],
-        "history":[{"job_id":1,"end":40},{"job_id":2,"end":10},{"job_id":3,"end":60}],
+        "shared":shared,"jobs":3,"prs":3,"members":[[1,40],[2,10],[3,60]],
+        "history":[{"job_id":3,"end":60}],
         "resolutions":{"pairs":[{"status":"candidate","passed":{"end":35}},{"status":"verified","passed":{"end":30},"kind":"test"}]}}]});
     let mut failures = vec![];
     for n in 1..=3 {

@@ -65,6 +65,6 @@ For Claude Desktop substitute `--client claude-desktop --desktop-config ABSOLUTE
 
 On each computer list cases for the same repository. Have one session claim a test investigation. The other should see the first owner's ID, receive `owned` if it attempts a claim and receive `not_owner` if it tries to release it. Release from the first session and verify availability on the second. Check the Inbox as an independent view.
 
-Run `test_mcp.py` with the installed virtual environment's Python for synthetic tests. On Windows use `& "$HOME\.stqueue\mcp\venv\Scripts\python.exe" -I -B test_mcp.py`. These tests do not touch live profiles or contact GitHub.
+The release ZIP does not include `test_mcp.py`. For synthetic tests, open a source checkout of the same version and run it from the repository root with the installed virtual environment's Python. On Windows use `& "$HOME\.stqueue\mcp\venv\Scripts\python.exe" -I -B test_mcp.py`. These tests do not touch live profiles or contact GitHub.
 
 Remove a CLI registration with `codex mcp remove stqueue` or `claude mcp remove --scope user stqueue`. For Claude Desktop remove only the `stqueue` entry in `mcpServers` and restart. On the collector run `stq agent ci ID disable` to disable CI access and clear that enrollment's leases. Use `stq agent revoke ID` only to revoke the whole profile and its history.

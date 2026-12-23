@@ -151,7 +151,9 @@ class Bridge:
             if op == "claim":
                 out["brief"] = brief_view(brief)
             if op == "locate":
-                if not any(j.get("job_id") == job and j.get("test") for j in brief["jobs"]):
+                # The brief holds eight jobs. The locator itself rejects an unsupported job outside it.
+                known = [j for j in brief["jobs"] if j.get("job_id") == job]
+                if known and not known[0].get("test"):
                     return {"state": "unsupported_job", "lease": "mine", "expires": out["expires"]}
                 report = self.locate(job)
                 if (report.get("repo"), report.get("run_id"), report.get("attempt"),

@@ -127,6 +127,9 @@ class Coordination(unittest.TestCase):
         result = self.a.call("locate", *key, 99)
         self.assertEqual(result["evidence"]["candidates"][0]["site"]["line"], 21)
         self.assertNotIn(SECRET, json.dumps(result))
+        # A ninth failed job is listed but absent from the eight-job brief.
+        self.case["job_ids"] = [99, 101]
+        self.assertEqual(self.a.call("locate", *key, 101)["evidence"]["job_id"], 101)
         self.a.locate = lambda job: {**self.locate(job), "head": "d"*40}
         missing = self.a.call("locate", *key, 99)
         self.assertEqual(missing["state"], "locator_unavailable")

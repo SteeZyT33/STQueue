@@ -29,11 +29,13 @@ struct Pattern<'a> {
     machine: &'a str,
     symptom: &'a str,
     signal: &'a str,
+    // Set only for shared tests. Short names can repeat across directories and classes.
+    test: &'a str,
     shared: bool,
 }
 impl Pattern<'_> {
     fn key(&self) -> String {
-        json!([
+        let mut key = json!([
             1,
             self.workflow,
             self.job,
@@ -43,8 +45,11 @@ impl Pattern<'_> {
             self.symptom,
             self.signal,
             self.shared
-        ])
-        .to_string()
+        ]);
+        if !self.test.is_empty() {
+            key.as_array_mut().unwrap().push(self.test.into());
+        }
+        key.to_string()
     }
 }
 
@@ -79,6 +84,7 @@ fn pattern(f: &Failure) -> Option<Pattern<'_>> {
     };
     let symptom = d.signature.as_str();
     let mut signal = "";
+    let mut identity = "";
     let shared = match (d.category.as_str(), d.title.as_str()) {
         ("GitHub", "Actions budget" | "Artifact storage quota") if d.confidence == "High" => true,
         (
@@ -116,8 +122,15 @@ fn pattern(f: &Failure) -> Option<Pattern<'_>> {
                 signal = signals[0];
             }
             // A name or an assertion alone is never sufficient. Treat old
-            // records without a structured count as advisory.
-            !signal.is_empty() && test.contains(".py::") && d.failed_tests == Some(1)
+            // records without a structured count or test key as advisory.
+            let shared = !signal.is_empty()
+                && test.contains(".py::")
+                && d.failed_tests == Some(1)
+                && d.test_key.is_some();
+            if shared {
+                identity = d.test_key.as_deref().unwrap_or_default();
+            }
+            shared
         }
         _ => return None,
     };
@@ -133,6 +146,7 @@ fn pattern(f: &Failure) -> Option<Pattern<'_>> {
         machine,
         symptom,
         signal,
+        test: identity,
         shared,
     })
 }
@@ -223,7 +237,7 @@ pub(super) fn build(db: &Connection, failures: &[Failure], t: i64) -> Result<Vec
         let members: Vec<_> = rows
             .iter()
             .filter(|f| f.info["superseded"] != true && f.info["end"].as_i64().unwrap() > t - 86400)
-            .map(|f| f.info["id"].clone())
+            .map(|f| json!([f.info["id"], f.info["end"]]))
             .collect();
         let f = rows[0];
         let check = if p.hosting == "GitHub-hosted" && p.symptom == "Disk space exhausted" {
@@ -292,7 +306,7 @@ mod tests {
         let mut retry = fail(2, DISK);
         retry.info["superseded"] = true.into();
         let groups = build(&c, &[fail(1, DISK), retry], T).unwrap();
-        assert_eq!(groups[0]["members"], json!([1]));
+        assert_eq!(groups[0]["members"], json!([[1, T - 119]]));
         assert_eq!(groups[0]["prs"], 2);
         assert_eq!(groups[0]["superseded"], 1);
         assert_eq!(groups[0]["bins"][6], 2);
@@ -323,6 +337,27 @@ mod tests {
         assert!(build(&c, &[fail(1, &socket), fail(2, named)], T)
             .unwrap()
             .is_empty());
+    }
+    #[test]
+    fn tests_that_share_a_short_name_never_share_an_investigation() {
+        let c = db();
+        let socket = |node: &str| format!("FAILED {node}\nE OSError: AF_UNIX path too long");
+        let users = socket("tests/unit/test_api.py::TestUsers::test_create");
+        let other_file = socket("tests/integration/test_api.py::TestUsers::test_create");
+        let other_class = socket("tests/unit/test_api.py::TestProjects::test_create");
+        for other in [other_file, other_class] {
+            assert!(build(&c, &[fail(1, &users), fail(2, &other)], T)
+                .unwrap()
+                .is_empty());
+        }
+        let windows = socket("tests\\unit\\test_api.py::TestUsers::test_create[a]");
+        let same = build(&c, &[fail(1, &users), fail(2, &windows)], T).unwrap();
+        assert_eq!(same[0]["shared"], true);
+        assert!(!same[0].to_string().contains("tests/unit"));
+        // Findings saved before the key existed still group, without a shared claim.
+        let mut old = [fail(1, &users), fail(2, &users)];
+        old.iter_mut().for_each(|f| f.diagnosis.test_key = None);
+        assert_eq!(build(&c, &old, T).unwrap()[0]["shared"], false);
     }
     #[test]
     fn identity_survives_restart_and_late_backfill() {

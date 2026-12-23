@@ -17,13 +17,15 @@ pub(super) fn index(inbox: &mut Value) -> BTreeMap<(String, u64), Value> {
             .unwrap()
             .remove("members")
             .unwrap_or_default();
-        for job in items(&members).filter_map(Value::as_u64) {
+        for member in items(&members) {
+            let Some(job) = member[0].as_u64() else {
+                continue;
+            };
             let mut details = meta.clone();
             // Evidence belongs to the exact failing case. Never offer its own
             // future recovery as a precedent, even on historical replays.
-            let end = items(&incident["history"])
-                .find(|j| number(j, "job_id") == job)
-                .map_or(0, |j| number(j, "end"));
+            // The visible history is a sample, so use the member's own finish time.
+            let end = member[1].as_u64().unwrap_or_default();
             let past = items(&incident["resolutions"]["pairs"])
                 .filter(|p| {
                     p["status"] == "verified"

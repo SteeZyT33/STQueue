@@ -47,6 +47,7 @@ fn failure_row(r: &rusqlite::Row<'_>) -> Result<Failure> {
             source: "pending".into(),
             signature: String::new(),
             failed_tests: None,
+            test_key: None,
             signals: vec![],
         },
     };
@@ -89,13 +90,16 @@ pub(crate) fn carry_forward(source: &Path, destination: &Path, repos: &[String])
     let has_incidents:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name='ci_incidents')",[],|r|r.get(0))?;
     let has_reviews:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name='ci_reviews')",[],|r|r.get(0))?;
     for repo in repos {
-        if has_reviews {
-            tx.execute("INSERT OR IGNORE INTO main.ci_reviews(repo,incident,failed,passed,before_sha,after_sha,kind,reviewed)
-                SELECT repo,incident,failed,passed,before_sha,after_sha,kind,reviewed FROM previous.ci_reviews WHERE repo=?1",[repo])?;
-        }
         if has_incidents {
             tx.execute("INSERT OR IGNORE INTO main.ci_incidents(repo,pattern,id,first_seen,last_seen)
                 SELECT repo,pattern,id,first_seen,last_seen FROM previous.ci_incidents WHERE repo=?1",[repo])?;
+        }
+        if has_reviews && has_incidents {
+            // The destination can already know a pattern under its own ID.
+            tx.execute("INSERT OR IGNORE INTO main.ci_reviews(repo,incident,failed,passed,before_sha,after_sha,kind,reviewed)
+                SELECT r.repo,n.id,r.failed,r.passed,r.before_sha,r.after_sha,r.kind,r.reviewed FROM previous.ci_reviews r
+                JOIN previous.ci_incidents o ON o.repo=r.repo AND o.id=r.incident
+                JOIN main.ci_incidents n ON n.repo=o.repo AND n.pattern=o.pattern WHERE r.repo=?1",[repo])?;
         }
         tx.execute("INSERT OR IGNORE INTO main.attempts(repo,run,attempt,ended,failed,summary,tries,checked)
             SELECT repo,run,attempt,ended,failed,summary,tries,checked FROM previous.attempts WHERE repo=?1 ORDER BY rowid",[repo])?;
