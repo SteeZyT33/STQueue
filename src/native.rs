@@ -1,6 +1,6 @@
 //! Small Win32 host for exactly the same Ratatui buffer as stq.exe.
 //! All GDI objects and message processing stay on the creating thread.
-use crate::ui::Ui;
+use crate::ui::{Headline, Ui};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -31,6 +31,7 @@ use windows_sys::{
 thread_local! {
     static KEYS:RefCell<VecDeque<Event>>=const{RefCell::new(VecDeque::new())};
     static FRAME:RefCell<Option<Buffer>>=const{RefCell::new(None)};
+    static HEADLINE:RefCell<Option<Headline>>=const{RefCell::new(None)};
     static SIZE:Cell<(i32,i32)>=const{Cell::new((9,20))};
     static ZOOM:Cell<i32>=const{Cell::new(0)};
     static TEXT_INPUT:Cell<bool>=const{Cell::new(false)};
@@ -44,7 +45,7 @@ fn changed() {
 fn color(c: Color) -> u32 {
     match c {
         Color::Rgb(r, g, b) => r as u32 | ((g as u32) << 8) | ((b as u32) << 16),
-        _ => 0x100f09,
+        _ => 0,
     }
 }
 const PAD: i32 = 9;
@@ -67,12 +68,12 @@ unsafe fn paint(hwnd: HWND) {
 }
 unsafe fn render(dc: HDC, rect: RECT) {
     let brush = GetStockObject(DC_BRUSH);
-    SetDCBrushColor(dc, 0x100f09);
+    SetDCBrushColor(dc, 0);
     FillRect(dc, &rect, brush);
     let (cw, ch) = SIZE.get();
-    let font = |weight| {
+    let font = |height: i32, weight| {
         CreateFontW(
-            -(ch - 4),
+            -height,
             0,
             0,
             0,
@@ -88,7 +89,7 @@ unsafe fn render(dc: HDC, rect: RECT) {
             w!("Consolas"),
         )
     };
-    let fonts = [font(400), font(700)];
+    let fonts = [font(ch - 4, 400), font(ch - 4, 700), font(2 * ch - 6, 700)];
     let old_font = SelectObject(dc, fonts[0]);
     SetBkMode(dc, TRANSPARENT as i32);
     FRAME.with_borrow(|frame| {
@@ -102,14 +103,16 @@ unsafe fn render(dc: HDC, rect: RECT) {
                 let start = x;
                 let bold = cell.modifier.contains(Modifier::BOLD);
                 let mut run = String::new();
-                let bar = matches!(cell.symbol(), "▰" | "─");
+                // Meters and rules are drawn as shapes. Font glyphs leave gaps between cells.
+                let shape = |s: &str| matches!(s, "▰" | "▱" | "─" | "│");
+                let bar = shape(cell.symbol());
                 while x < width {
                     let cur = &frame[(x, y)];
                     if cur.fg != cell.fg
                         || cur.bg != cell.bg
                         || cur.modifier != cell.modifier
                         || (bar && cur.symbol() != cell.symbol())
-                        || (!bar && matches!(cur.symbol(), "▰" | "─"))
+                        || (!bar && shape(cur.symbol()))
                     {
                         break;
                     }
@@ -131,15 +134,28 @@ unsafe fn render(dc: HDC, rect: RECT) {
                 SetDCBrushColor(dc, color(cell.bg));
                 FillRect(dc, &area, brush);
                 if bar {
-                    let half = if cell.symbol() == "▰" {
-                        (ch / 6).max(2)
-                    } else {
-                        1
-                    };
-                    area.top = top + ch / 2 - half;
-                    area.bottom = top + ch / 2 + half;
                     SetDCBrushColor(dc, color(cell.fg));
-                    FillRect(dc, &area, brush);
+                    let middle = top + ch / 2;
+                    match cell.symbol() {
+                        "─" => {
+                            (area.top, area.bottom) = (middle, middle + 1);
+                            FillRect(dc, &area, brush);
+                        }
+                        "│" => {
+                            area.left += cw / 2;
+                            area.right = area.left + 1;
+                            FillRect(dc, &area, brush);
+                        }
+                        // One block per cell, like the meters in the web app.
+                        _ => {
+                            (area.top, area.bottom) = (middle - ch / 4, middle + ch / 4);
+                            for i in 0..i32::from(x - start) {
+                                area.left = left + i * cw;
+                                area.right = area.left + cw - (cw / 5).max(1);
+                                FillRect(dc, &area, brush);
+                            }
+                        }
+                    }
                 } else if !run.trim().is_empty() {
                     SelectObject(dc, fonts[bold as usize]);
                     SetTextColor(dc, color(cell.fg));
@@ -158,6 +174,30 @@ unsafe fn render(dc: HDC, rect: RECT) {
                 }
             }
         }
+    });
+    HEADLINE.with_borrow(|headline| {
+        let Some(h) = headline else { return };
+        SelectObject(dc, fonts[2]);
+        SetTextColor(dc, color(h.color));
+        let chars: Vec<u16> = h.text.encode_utf16().collect();
+        let advance = vec![2 * cw; chars.len()];
+        let top = PAD + h.row as i32 * ch;
+        let area = RECT {
+            left: PAD,
+            top,
+            right: rect.right,
+            bottom: top + 2 * ch,
+        };
+        ExtTextOutW(
+            dc,
+            PAD + cw,
+            top,
+            ETO_CLIPPED,
+            &area,
+            chars.as_ptr(),
+            chars.len() as u32,
+            advance.as_ptr(),
+        );
     });
     SelectObject(dc, old_font);
     for f in fonts {
@@ -325,8 +365,10 @@ impl Window {
             let w = ((r.right - 2 * PAD) / cw).clamp(1, 1000) as u16;
             let h = ((r.bottom - 2 * PAD) / ch).clamp(1, 500) as u16;
             let mut buf = Buffer::empty(Rect::new(0, 0, w, h));
+            ui.large = true;
             ui.render(&mut buf);
             FRAME.with_borrow_mut(|f| *f = Some(buf));
+            HEADLINE.with_borrow_mut(|h| *h = ui.headline.take());
             InvalidateRect(self.0, null(), 0);
         }
     }
@@ -356,12 +398,24 @@ impl Window {
 #[test]
 fn desktop_renderer_draws_to_a_memory_surface() {
     // No window or message loop is needed to exercise the actual desktop painter.
-    let mut ui = Ui::default();
-    ui.receive(crate::tests::board());
-    let mut buf = Buffer::empty(Rect::new(0, 0, 182, 34));
+    // STQ_TEST_BOARD can name a saved board snapshot to draw instead of the fixture.
+    let board = std::env::var_os("STQ_TEST_BOARD").map_or_else(crate::tests::problem_board, |p| {
+        serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap()
+    });
+    let mut ui = Ui {
+        tab: crate::ui::BOARD,
+        web_active: true,
+        large: true,
+        ..Ui::default()
+    };
+    ui.receive(board);
+    ui.host.sample();
+    let mut buf = Buffer::empty(Rect::new(0, 0, 161, 38));
     ui.render(&mut buf);
+    assert!(ui.headline.is_some());
     FRAME.with_borrow_mut(|f| *f = Some(buf));
-    let (width, height) = (1656, 698);
+    HEADLINE.with_borrow_mut(|h| *h = ui.headline.take());
+    let (width, height) = (1467, 778);
     let rect = RECT {
         left: 0,
         top: 0,
@@ -392,7 +446,7 @@ fn desktop_renderer_draws_to_a_memory_surface() {
             .as_chunks::<4>()
             .0
             .iter()
-            .any(|p| p[..3] == [152, 236, 79]));
+            .any(|p| p[..3] == [36, 178, 255]));
         if std::env::var_os("STQ_TEST_RENDER").is_some() {
             let mut file = b"BM".to_vec();
             for word in [

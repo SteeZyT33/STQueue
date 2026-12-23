@@ -35,8 +35,8 @@ impl Palette {
     pub(super) fn draw_trees(&mut self, s: &mut Screen) {
         let (w, h) = (s.w, s.h);
         let (running, snapshot) = self.watch.state(&self.repo);
-        s.bg(0, 1, PICK);
-        s.bold(1, 0, 18, "STQ  /  WORKTREES", GREEN);
+        s.heading(0);
+        s.bold(1, 0, 18, "STQ  /  WORKTREES", TEXT);
         s.at(21, 0, w - 36, &self.repo, TEXT);
         s.right(w - 1, 0, 13, "[ Esc Back ]", TEXT);
         let Some(r) = snapshot else {
@@ -65,10 +65,10 @@ impl Palette {
                 if r.flags.iter().any(|f| f.level == "conflict") {
                     RED
                 } else {
-                    AMBER
+                    YELLOW
                 }
             } else if i == tab {
-                GREEN
+                AMBER
             } else {
                 SUB
             };
@@ -95,7 +95,7 @@ impl Palette {
             1,
             25,
             &format!("{status} {}", clock(r.checked)),
-            if stale { AMBER } else { SUB },
+            if stale { YELLOW } else { SUB },
         );
         let count = counts[tab];
         self.count = count;
@@ -128,21 +128,21 @@ impl Palette {
             "BRANCH PAIR"
         };
         if !expanded {
-            s.bg(5, 1, PANE);
-            s.bold(2, 5, 11, "STATE", SUB);
-            s.bold(15, 5, cols.0 - 16, summary, SUB);
+            s.heading(5);
+            s.bold(2, 5, 11, "STATE", TEXT);
+            s.bold(15, 5, cols.0 - 16, summary, TEXT);
             if sync {
-                s.bold(w - 38, 5, 17, "↓ BEHIND  ↑ AHEAD", SUB)
+                s.bold(w - 38, 5, 17, "↓ BEHIND  ↑ AHEAD", TEXT)
             }
             s.bold(
                 cols.0,
                 5,
                 14,
                 ["CHANGES", "PATCH", "RIGHT", "OVERLAP"][tab],
-                SUB,
+                TEXT,
             );
             if cols.1 < w {
-                s.bold(cols.1, 5, 18, if tab < 2 { "OWNER" } else { "LEFT" }, SUB)
+                s.bold(cols.1, 5, 18, if tab < 2 { "OWNER" } else { "LEFT" }, TEXT)
             }
             if count == 0 {
                 s.at(
@@ -161,15 +161,14 @@ impl Palette {
             for (i, row) in rows.iter().enumerate().skip(self.first).take(show) {
                 let y = 6 + i - self.first;
                 let color = match row.tone {
-                    "review" => AMBER,
+                    "review" => YELLOW,
                     "conflict" => RED,
-                    "shared" => BLUE,
+                    "shared" => TEXT,
                     "ok" => GREEN,
                     _ => SUB,
                 };
                 let pick = i == self.selected;
                 if pick {
-                    s.bg(y, 1, if color == RED { FAIL_PICK } else { PICK });
                     s.bold(0, y, 1, "›", color)
                 }
                 s.write(2, y, 12, &row.state, color, pick);
@@ -191,7 +190,10 @@ impl Palette {
                     if row.stat == "Clean" { GREEN } else { SUB },
                 );
                 if cols.1 < w {
-                    s.at(cols.1, y, w - cols.1 - 1, &row.owner, BLUE)
+                    s.at(cols.1, y, w - cols.1 - 1, &row.owner, SUB)
+                }
+                if pick {
+                    s.pick(0, y, w, 1)
                 }
             }
         }
@@ -199,7 +201,7 @@ impl Palette {
             let top = if expanded { 5 } else { 7 + show };
             let room = h.saturating_sub(top + 4);
             s.bg(top, 1, PANE);
-            s.bold(2, top, w - 20, &row.title, BLUE);
+            s.bold(2, top, w - 20, &row.title, AMBER);
             s.right(
                 w - 2,
                 top,
@@ -235,7 +237,7 @@ impl Palette {
                     top + 1 + i,
                     w - 16,
                     line,
-                    if *label == "Next" { GREEN } else { TEXT },
+                    if *label == "Next" { AMBER } else { TEXT },
                 );
             }
             if self.trees.max > 0 {
@@ -249,11 +251,11 @@ impl Palette {
                 } else {
                     "Enter  View full details".into()
                 };
-                s.at(2, h - 3, w - 4, &more, BLUE);
+                s.at(2, h - 3, w - 4, &more, AMBER);
             }
         }
         if !self.notice.is_empty() {
-            s.at(2, h - 2, w - 4, &self.notice, AMBER)
+            s.at(2, h - 2, w - 4, &self.notice, YELLOW)
         }
         s.bg(h - 1, 1, PANE);
         let hint = if expanded {
@@ -263,6 +265,6 @@ impl Palette {
         } else {
             "←→ tabs  ↑↓ row  Enter details  G graph  L releases  T worktrees  V trace  X copy  R refresh  F3 close"
         };
-        s.at(1, h - 1, w - 2, hint, GREEN);
+        s.at(1, h - 1, w - 2, hint, AMBER);
     }
 }

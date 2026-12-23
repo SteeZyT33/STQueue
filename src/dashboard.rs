@@ -38,6 +38,7 @@ pub struct Dashboard {
     metrics: Metrics,
     last_archive: i64,
     last_board: i64,
+    day: (String, Vec<crate::model::DayRun>),
 }
 impl Dashboard {
     pub fn start(
@@ -76,6 +77,7 @@ impl Dashboard {
             metrics,
             last_archive: 0,
             last_board: 0,
+            day: Default::default(),
         })
     }
     pub fn publish(&mut self, h: &Host, b: &mut Board, t: i64) {
@@ -158,6 +160,20 @@ impl Dashboard {
         let reports = self.data.lock().unwrap().reports.clone();
         inbox["reporting"] = reports.snapshot(&status);
         b.attention_count = inbox["items"].as_array().map_or(0, Vec::len);
+        b.attention = Some(crate::model::Attention {
+            items: inbox["items"].as_array().cloned().unwrap_or_default(),
+            notes: serde_json::from_value(inbox["notes"].clone()).unwrap_or_default(),
+        });
+        let history = &b.diagnostics.catchup;
+        if self.day.0 != history.revision {
+            let runs = serde_json::from_slice::<serde_json::Value>(&history.bytes)
+                .ok()
+                .and_then(|mut v| serde_json::from_value(v["runs"].take()).ok());
+            if let Some(runs) = runs {
+                self.day = (history.revision.clone(), runs)
+            }
+        }
+        b.day = (!self.day.0.is_empty()).then(|| self.day.1.clone());
         let mut desktop = inbox.clone();
         self.data.lock().unwrap().agents.desktop_links(&mut desktop);
         let attention = Arc::new(serde_json::to_vec(&desktop).unwrap_or_default());

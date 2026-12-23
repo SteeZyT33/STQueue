@@ -8,23 +8,31 @@ use ratatui::{
     style::{Color, Modifier, Style},
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+mod board;
 mod detail;
 mod palette;
+#[cfg(windows)]
+pub(crate) use board::Headline;
 
-const BG: Color = Color::Rgb(9, 15, 16);
-const PANE: Color = Color::Rgb(16, 28, 26);
-const PICK: Color = Color::Rgb(15, 56, 39);
-const TEXT: Color = Color::Rgb(226, 240, 233);
-const SUB: Color = Color::Rgb(156, 184, 172);
-const GREEN: Color = Color::Rgb(79, 236, 152);
-const BLUE: Color = Color::Rgb(129, 209, 255);
-const AMBER: Color = Color::Rgb(255, 199, 100);
-const RED: Color = Color::Rgb(255, 128, 135);
-const DIM: Color = Color::Rgb(57, 89, 74);
-const WARN: Color = Color::Rgb(42, 32, 13);
-const BAD: Color = Color::Rgb(48, 22, 28);
-const FAIL_PICK: Color = Color::Rgb(66, 29, 36);
-pub const TABS: [&str; 8] = [
+// The palette of src/theme.css. Amber marks what you can act on, including the
+// selection. Green, yellow and red only report results.
+const BG: Color = Color::Rgb(0, 0, 0);
+const PANE: Color = Color::Rgb(26, 20, 7);
+const BAR: Color = Color::Rgb(19, 48, 122);
+const TEXT: Color = Color::Rgb(244, 239, 226);
+const SUB: Color = Color::Rgb(181, 154, 98);
+const AMBER: Color = Color::Rgb(255, 178, 36);
+const GREEN: Color = Color::Rgb(92, 240, 138);
+const YELLOW: Color = Color::Rgb(255, 226, 122);
+const RED: Color = Color::Rgb(255, 107, 94);
+/// The empty part of a meter on a selected row.
+const SPENT: Color = Color::Rgb(196, 134, 20);
+const DIM: Color = Color::Rgb(43, 35, 19);
+const WARN: Color = Color::Rgb(33, 26, 5);
+const BAD: Color = Color::Rgb(42, 15, 12);
+/// The opening screen. It is last here and first on the tab line.
+pub const BOARD: usize = 8;
+pub const TABS: [&str; 9] = [
     "Runners",
     "Waiting",
     "History",
@@ -33,10 +41,15 @@ pub const TABS: [&str; 8] = [
     "Diagnose",
     "Doctor",
     "Artifacts",
+    "Board",
 ];
+/// Tabs in the order they are drawn.
+fn tab_order() -> impl Iterator<Item = (usize, &'static str)> {
+    std::iter::once(BOARD).chain(0..BOARD).map(|i| (i, TABS[i]))
+}
 fn tab_width(w: usize, name: &str) -> usize {
-    if w < 98 {
-        (w - 1) / 8
+    if w < 108 {
+        (w - 1) / TABS.len()
     } else {
         name.len() + 5
     }
@@ -113,7 +126,31 @@ impl Screen<'_> {
     fn bar(&mut self, x: usize, y: usize, len: usize, percent: u16, c: Color) {
         let count = (len * percent as usize + 50) / 100;
         self.at(x, y, count, &"▰".repeat(count), c);
-        self.at(x + count, y, len - count, &"─".repeat(len - count), DIM);
+        self.at(x + count, y, len - count, &"▱".repeat(len - count), DIM);
+    }
+    fn fill(&mut self, x: usize, y: usize, n: usize, c: Color) {
+        if x < self.w && y < self.h {
+            let area = Rect::new(x as u16, y as u16, n.min(self.w - x) as u16, 1);
+            self.buf.set_style(area, Style::default().bg(c));
+        }
+    }
+    /// A blue heading, as on every pane of the web app.
+    fn heading(&mut self, y: usize) {
+        self.bg(y, 1, BAR)
+    }
+    /// Mark finished cells as the selection. A red edge survives so a failure still shows.
+    fn pick(&mut self, x: usize, y: usize, n: usize, lines: usize) {
+        for y in y..(y + lines).min(self.h) {
+            for x in x..(x + n).min(self.w) {
+                let cell = &mut self.buf[(x as u16, y as u16)];
+                if cell.symbol() == "▱" {
+                    cell.fg = SPENT
+                } else if x > 0 || cell.fg != RED {
+                    cell.fg = BG;
+                }
+                cell.bg = AMBER;
+            }
+        }
     }
 }
 #[derive(Clone, Copy)]
@@ -161,6 +198,11 @@ pub struct Ui {
     pub width: usize,
     pub height: usize,
     pub repo: usize,
+    /// The desktop window draws the Board's headline at double size.
+    pub large: bool,
+    pub headline: Option<board::Headline>,
+    pub(crate) picked: String,
+    pub(crate) hits: Vec<board::Hit>,
 }
 impl Ui {
     fn visible(&self, repo: &str) -> bool {
@@ -173,6 +215,9 @@ impl Ui {
     }
     fn rows(&self) -> Vec<Row<'_>> {
         let b = &self.board;
+        if self.tab == BOARD {
+            return self.problem_rows();
+        }
         if self.tab == 7 {
             return b
                 .artifacts
@@ -280,13 +325,19 @@ impl Ui {
         self.sel = self
             .sel
             .saturating_add_signed(n)
-            .min(self.rows().len().saturating_sub(1))
+            .min(self.rows().len().saturating_sub(1));
+        self.remember_problem();
     }
     pub fn rotate(&mut self) {
         self.repo = (self.repo + 1) % (self.board.repos.len() + 1);
+        self.picked.clear();
         self.sel = 0
     }
     pub fn action(&mut self, k: char) {
+        if self.tab == BOARD {
+            self.board_action(k);
+            return;
+        }
         if self.tab == 7 {
             if k == 'g' {
                 self.info(host::open("http://127.0.0.1:47871/artifacts"))
@@ -359,7 +410,7 @@ impl Ui {
         }
         if y == 2 {
             let mut pos = 1;
-            for (i, s) in TABS.iter().enumerate() {
+            for (i, s) in tab_order() {
                 let n = tab_width(self.width.max(64), s);
                 if (pos..pos + n).contains(&x) {
                     self.change(i);
@@ -367,6 +418,10 @@ impl Ui {
                 }
                 pos += n;
             }
+        }
+        if self.tab == BOARD {
+            self.board_click(x, y);
+            return;
         }
         if self.tab == 7 && y == self.height.saturating_sub(3) {
             self.action('g');
@@ -423,8 +478,10 @@ impl Ui {
         s.bg(0, h, BG);
         self.width = w;
         self.height = h;
+        self.headline = None;
+        self.hits.clear();
         if w < 64 || h < 17 {
-            s.bold(1, 0, w, "STQ  |  S. Taylor Queue", GREEN);
+            s.bold(1, 0, w, "STQ  |  S. Taylor Queue", AMBER);
             s.at(1, 2, w, "Resize to 64 x 17 or larger. Q quits.", SUB);
             self.page = 0;
             return;
@@ -437,19 +494,25 @@ impl Ui {
         if self.inspector.draw(&mut s) {
             return;
         }
+        if self.tab == BOARD {
+            self.draw_board(&mut s, t);
+            return;
+        }
         let log_h = if self.tab == 0 && h >= 31 {
             (h - 29).min(4)
         } else {
             0
         };
         let list_h = h - 13 - log_h;
-        self.pitch = if self.tab < 5 && self.tab != 3 && self.tab != 2 && list_h >= 16 {
+        // Drop the second line per runner when that shows the whole fleet on one page.
+        let n = self.rows().len();
+        let squeeze = self.tab == 0 && n * 2 > list_h && n <= list_h;
+        self.pitch = if matches!(self.tab, 0 | 1 | 4) && list_h >= 16 && !squeeze {
             2
         } else {
             1
         };
         self.page = list_h / self.pitch;
-        let n = self.rows().len();
         self.sel = self.sel.min(n.saturating_sub(1));
         self.first = (self.sel / self.page) * self.page;
         self.header(&mut s, t, n);
@@ -480,6 +543,9 @@ impl Ui {
         for (i, row) in rows.iter().enumerate().skip(self.first).take(self.page) {
             let y = 6 + (i - self.first) * self.pitch;
             self.line(&mut s, &cols, row, i, y, clock);
+            if i == self.sel {
+                s.pick(0, y, w, self.pitch)
+            }
         }
         if rows.is_empty() {
             let msg = if self.board.updated == 0 {
@@ -499,13 +565,13 @@ impl Ui {
         }
         if log_h > 0 {
             let start = h - 7 - log_h;
-            s.bg(start, 1, PANE);
+            s.heading(start);
             s.bold(
                 1,
                 start,
                 w - 2,
                 "COMPLETED RUNS  ENDED        RESULT       DURATION    PR / REF     WORKFLOW      · Double-click for details",
-                SUB,
+                TEXT,
             );
             for (i, r) in self
                 .board
@@ -548,7 +614,7 @@ impl Ui {
                     &r.pr
                         .map(|n| format!("#{n}"))
                         .unwrap_or_else(|| fit(&r.branch, 11, true)),
-                    BLUE,
+                    AMBER,
                 );
                 s.at(
                     68,
@@ -563,7 +629,6 @@ impl Ui {
     }
     fn header(&self, s: &mut Screen, t: i64, n: usize) {
         let w = s.w;
-        let h = s.h;
         let b = &self.board;
         let runners: Vec<_> = b.runners.iter().filter(|r| self.visible(&r.repo)).collect();
         let pool = |name: &str| {
@@ -592,8 +657,7 @@ impl Ui {
                 .unwrap_or_default()
         };
         s.bg(0, 2, PANE);
-        s.bold(1, 0, 2, "ST", TEXT);
-        s.bold(3, 0, 1, "Q", GREEN);
+        s.bold(1, 0, 3, "STQ", AMBER);
         let count = if b.updated == 0 {
             "Connecting…".into()
         } else if b.stale(t) {
@@ -652,24 +716,26 @@ impl Ui {
         s.at(1, 1, w.saturating_sub(stamp.len() + 4), &stats, SUB);
         s.right(w - 1, 1, stamp.len(), &stamp, SUB);
         let mut x = 1;
-        for (i, name) in TABS.iter().enumerate() {
+        for (i, name) in tab_order() {
             let width = tab_width(w, name);
-            let title = if w < 98 {
-                format!("{} {}", i + 1, &name[..name.len().min(width - 3)])
+            let key = if i == BOARD { 0 } else { i + 1 };
+            let title = if w < 108 {
+                format!("{key} {}", &name[..name.len().min(width - 3)])
             } else {
-                format!("{} {name}", i + 1)
+                format!("{key} {name}")
             };
-            if i == 5
+            if i == self.tab {
+                s.fill(x - 1, 2, title.len() + 2, AMBER);
+                s.bold(x, 2, width, &title, BG)
+            } else if i == 5
                 && b.diagnostics
                     .failures
                     .iter()
                     .any(|f| self.visible(f.field("repo")))
             {
-                s.write(x, 2, width, &title, RED, i == self.tab)
-            } else if i == self.tab {
-                s.bold(x, 2, width, &title, GREEN)
+                s.at(x, 2, width, &title, RED)
             } else {
-                s.at(x, 2, width, &title, SUB)
+                s.at(x, 2, width, &title, AMBER)
             }
             x += width;
         }
@@ -695,7 +761,7 @@ impl Ui {
                     2,
                     badge.len(),
                     &badge,
-                    if b.paused_agents > 0 { AMBER } else { SUB },
+                    if b.paused_agents > 0 { YELLOW } else { AMBER },
                 );
                 x += badge.len() + 1;
             }
@@ -703,7 +769,7 @@ impl Ui {
         if self.web_active {
             let badge = format!("A Agents {}", b.agent_count);
             if w > x + badge.len() + 2 {
-                s.bold(x + 1, 2, badge.len(), &badge, SUB);
+                s.bold(x + 1, 2, badge.len(), &badge, AMBER);
                 x += badge.len() + 1;
             }
         }
@@ -713,15 +779,20 @@ impl Ui {
                 x += badge.len() + 1;
             }
         }
-        if w > x + pages.len() + 2 {
+        if self.tab != BOARD && w > x + pages.len() + 2 {
             s.right(w - 1, 2, pages.len(), &pages, SUB)
         }
+        if self.tab == BOARD {
+            s.at(0, 3, w, &"─".repeat(w), AMBER);
+            self.footer(s);
+            return;
+        }
         let e = if self.until > t {
-            (self.message.clone(), BLUE, PANE)
+            (self.message.clone(), AMBER, PANE)
         } else if let Some(note) = b.notices.first() {
             (
                 note.clone(),
-                if b.error { RED } else { AMBER },
+                if b.error { RED } else { YELLOW },
                 if b.error { BAD } else { WARN },
             )
         } else if b.updated == 0 {
@@ -733,7 +804,7 @@ impl Ui {
         } else if b.stale(t) {
             (
                 "Sync delayed. Times frozen at the last snapshot.".into(),
-                AMBER,
+                YELLOW,
                 WARN,
             )
         } else if offline > 0 {
@@ -752,7 +823,7 @@ impl Ui {
                 j.branch()
             );
             if j.wait(t) >= 300 {
-                (msg, AMBER, WARN)
+                (msg, YELLOW, WARN)
             } else {
                 (msg, TEXT, PANE)
             }
@@ -786,7 +857,7 @@ impl Ui {
                 let week = &scope.week;
                 let tone = match week.on_target {
                     Some(true) => GREEN,
-                    Some(false) => AMBER,
+                    Some(false) => YELLOW,
                     None => SUB,
                 };
                 let share = week.local_pct.map_or("—".into(), |n| format!("{n:.2}%"));
@@ -816,7 +887,13 @@ impl Ui {
                 s.at(1, 4, w - 2, &line, tone);
             }
         }
+        self.footer(s);
+    }
+    fn footer(&self, s: &mut Screen) {
+        let (w, h) = (s.w, s.h);
         let legend = match self.tab {
+            BOARD if self.until > now() => self.message.as_str(),
+            BOARD => "Problems first   ·   the same evidence as the web Board   ·   W opens it",
             1 => "Oldest first  ·  WAIT is time since job creation",
             2 if self.fail_only => "FAILURES   F all jobs  ·  sampled recent runs",
             2 => "Recent jobs   F failures only  ·  sampled recent runs",
@@ -842,7 +919,13 @@ impl Ui {
             1,
             h - 1,
             w - 2,
-            if self.tab==7{
+            if self.tab == BOARD {
+                if w >= 108 {
+                    "Ctrl+K commands  ↑↓ select  I details  X copy for agent  G job  P PR  M handoff  N Inbox  B repos  + add repo  R refresh  ? help"
+                } else {
+                    "↑↓ select  I details  X copy  G job  P PR  N Inbox  ? help"
+                }
+            } else if self.tab==7{
                 "Ctrl+K commands  ↑↓ select  Enter artifacts  W web  Q quit"
             }else if self.tab==5{
                 "I details  X copy for agent  M PR handoff  G job  P PR"
@@ -853,7 +936,7 @@ impl Ui {
             } else {
                 "Ctrl+K commands  ↑↓ select  I details  G job  W web  ? help"
             },
-            GREEN,
+            AMBER,
         );
     }
     fn line(&self, s: &mut Screen, c: &Columns, r: &Row, i: usize, y: usize, t: i64) {
@@ -862,20 +945,17 @@ impl Ui {
         let j = r.job;
         let status_color = match r.runner {
             Some(a) if !a.online() => RED,
-            Some(a) if a.busy && j.is_none() => AMBER,
-            _ if self.tab == 1 => AMBER,
+            Some(a) if a.busy && j.is_none() => YELLOW,
+            _ if self.tab == 1 => YELLOW,
             _ if j.is_some_and(|v| v.failed()) => RED,
-            _ if j.is_some() => GREEN,
+            _ if j.is_some() => AMBER,
             _ => SUB,
         };
         if status_color == RED {
-            s.bg(y, self.pitch, if selected { FAIL_PICK } else { BAD });
+            s.bg(y, self.pitch, BAD);
             if selected {
                 s.bold(0, y, 1, "▌", RED)
             }
-        } else if selected {
-            s.bg(y, self.pitch, PICK);
-            s.bold(0, y, 1, "▌", GREEN)
         }
         let runner = if let Some(r) = r.runner {
             &r.display_name()
@@ -899,20 +979,7 @@ impl Ui {
             "●"
         };
         s.at(1, y, 1, glyph, status_color);
-        s.write(
-            3,
-            y,
-            c.pr - 4,
-            &fit(runner, c.pr - 4, true),
-            if status_color == RED && selected {
-                RED
-            } else if selected {
-                GREEN
-            } else {
-                TEXT
-            },
-            selected,
-        );
+        s.write(3, y, c.pr - 4, &fit(runner, c.pr - 4, true), TEXT, selected);
         let Some(j) = j else {
             if let Some(r) = r.runner {
                 let state = if !r.online() {
@@ -951,7 +1018,7 @@ impl Ui {
                         );
                         s.right(c.left - 1, y, 7, &duration(last.elapsed(t)), SUB);
                         s.right(s.w - 5, y, 8, "-", SUB);
-                        s.at(s.w - 3, y, 2, "↗", BLUE);
+                        s.at(s.w - 3, y, 2, "↗", AMBER);
                         if self.pitch > 1 {
                             s.at(
                                 3,
@@ -983,7 +1050,7 @@ impl Ui {
             return;
         };
         let reference = c.reference(j);
-        s.at(c.pr, y, c.branch - c.pr - 1, &reference, BLUE);
+        s.at(c.pr, y, c.branch - c.pr - 1, &reference, AMBER);
         if c.branch < c.job {
             s.at(
                 c.branch,
@@ -1014,7 +1081,7 @@ impl Ui {
                 y,
                 available,
                 &format!("{} {}", label, j.data.status),
-                AMBER,
+                YELLOW,
             );
             (duration(j.wait(t)), short_datetime(j.created))
         } else if self.tab == 2 {
@@ -1034,7 +1101,7 @@ impl Ui {
             (duration(j.elapsed(t)), short_datetime(j.end))
         } else {
             let (pc, label, remaining) = j.progress(t);
-            let color = if label == "late" { AMBER } else { GREEN };
+            let color = if label == "late" { YELLOW } else { AMBER };
             let n = available.saturating_sub(7);
             if n > 1 {
                 s.bar(c.meter, y, n, pc, color)
@@ -1048,9 +1115,9 @@ impl Ui {
             y,
             c.time_width,
             &left,
-            if left.starts_with('+') { AMBER } else { TEXT },
+            if left.starts_with('+') { YELLOW } else { TEXT },
         );
-        s.at(s.w - 3, y, 2, "↗", BLUE);
+        s.at(s.w - 3, y, 2, "↗", AMBER);
         if self.pitch > 1 {
             let repo = if b.repos.len() > 1 {
                 format!("{}  ", j.repo)
@@ -1135,7 +1202,7 @@ impl Ui {
                             y + 4,
                             w,
                             "G opens last job   ·   P opens its pull request",
-                            BLUE,
+                            AMBER,
                         )
                     }
                 }
@@ -1161,10 +1228,12 @@ impl Ui {
             &first,
             if j.failed() {
                 RED
-            } else if j.running() || j.conclusion() == "success" {
+            } else if j.conclusion() == "success" {
                 GREEN
-            } else {
+            } else if j.running() {
                 AMBER
+            } else {
+                YELLOW
             },
         );
         let base = j.base().map(|b| format!(" → {b}")).unwrap_or_default();
@@ -1186,7 +1255,7 @@ impl Ui {
             );
             format!("{repo}   {refs}")
         };
-        s.at(1, y + 1, w, &format!("{source}   {sha}"), BLUE);
+        s.at(1, y + 1, w, &format!("{source}   {sha}"), AMBER);
         s.at(
             1,
             y + 2,
@@ -1236,13 +1305,13 @@ impl Ui {
     }
     fn health(&self, s: &mut Screen, t: i64) {
         let w = s.w;
-        s.bg(5, 1, PANE);
+        s.heading(5);
         s.at(
             1,
             5,
             w - 2,
             "RUNNER                OS          STATUS      REPOSITORY / LABELS",
-            SUB,
+            TEXT,
         );
         for (i, row) in self
             .rows()
@@ -1253,9 +1322,6 @@ impl Ui {
         {
             let r = row.runner.unwrap();
             let y = 6 + i - self.first;
-            if i == self.sel {
-                s.bg(y, 1, PICK)
-            }
             s.at(1, y, 20, &fit(&r.display_name(), 20, true), TEXT);
             s.at(23, y, 10, &r.os, SUB);
             s.at(
@@ -1286,6 +1352,9 @@ impl Ui {
                 ),
                 TEXT,
             );
+            if i == self.sel {
+                s.pick(0, y, w, 1)
+            }
         }
         let y = s.h - 7;
         s.bg(y, 5, PANE);
@@ -1314,7 +1383,7 @@ impl Ui {
             if host.docker == "active" {
                 GREEN
             } else {
-                AMBER
+                YELLOW
             },
         );
         s.at(
@@ -1346,7 +1415,7 @@ impl Ui {
             y + 4,
             w - 2,
             &self.board.notices.join(" | "),
-            if self.board.stale(t) { RED } else { AMBER },
+            if self.board.stale(t) { RED } else { YELLOW },
         );
     }
     fn artifact_view(&self, s: &mut Screen) {
@@ -1373,21 +1442,17 @@ impl Ui {
                 size(cloud),
                 size(reclaim)
             ),
-            GREEN,
+            TEXT,
         );
-        s.bg(5, 1, PANE);
-        s.at(1, 5, 8, "STORAGE", SUB);
-        s.at(10, 5, w - 47, "PACKAGE / RUNNER", SUB);
+        s.heading(5);
+        s.at(1, 5, 8, "STORAGE", TEXT);
+        s.at(10, 5, w - 47, "PACKAGE / RUNNER", TEXT);
         for (end, title) in [(w - 30, "FILES"), (w - 18, "SIZE"), (w - 1, "ELIGIBLE")] {
-            s.right(end, 5, 10, title, SUB)
+            s.right(end, 5, 10, title, TEXT)
         }
         for (j, r) in rows.iter().skip(self.first).take(self.page).enumerate() {
             let g = &a.groups[r.check.unwrap()];
             let line = 6 + j;
-            if j + self.first == self.sel {
-                s.bg(line, 1, PICK)
-            }
-            let pc = g.source != "github";
             s.at(
                 1,
                 line,
@@ -1397,7 +1462,7 @@ impl Ui {
                     "archive" => "Archive",
                     _ => "GitHub",
                 },
-                if pc { GREEN } else { BLUE },
+                SUB,
             );
             s.at(10, line, w - 47, &g.name, TEXT);
             s.right(w - 30, line, 6, &g.count.to_string(), SUB);
@@ -1407,8 +1472,11 @@ impl Ui {
                 line,
                 16,
                 &format!("{} · {}", g.ready, size(g.reclaim)),
-                if g.ready == 0 { SUB } else { AMBER },
+                if g.ready == 0 { SUB } else { YELLOW },
             );
+            if j + self.first == self.sel {
+                s.pick(0, line, w, 1)
+            }
         }
         if rows.is_empty() {
             s.at(
@@ -1440,7 +1508,7 @@ impl Ui {
                 y + 1,
                 (w - 3).min(48),
                 (reclaim as f64 * 100. / total as f64) as u16,
-                AMBER,
+                YELLOW,
             );
             if w > 85 {
                 s.at(52, y + 1, w - 53, "Eligible share of stored bytes", SUB)
@@ -1470,7 +1538,7 @@ impl Ui {
             y + 4,
             w - 2,
             "↗  Open inventory and review cleanup in browser   [Enter]",
-            GREEN,
+            AMBER,
         );
     }
     fn diagnostic_view(&self, s: &mut Screen) {
@@ -1478,7 +1546,7 @@ impl Ui {
         let y = s.h - 7;
         let report = &self.board.diagnostics;
         let rows = self.rows();
-        s.bg(5, 1, PANE);
+        s.heading(5);
         s.bg(y, 5, PANE);
         if self.tab == 6 {
             s.bold(
@@ -1486,7 +1554,7 @@ impl Ui {
                 5,
                 w - 2,
                 "RUNNER DOCTOR          STATE     CURRENT OBSERVATION",
-                SUB,
+                TEXT,
             );
             for (index, check) in report
                 .doctor
@@ -1496,9 +1564,6 @@ impl Ui {
                 .take(self.page)
             {
                 let at = 6 + index - self.first;
-                if index == self.sel {
-                    s.bg(at, 1, PICK)
-                }
                 s.at(1, at, 21, &check.name, TEXT);
                 s.bold(
                     24,
@@ -1516,10 +1581,13 @@ impl Ui {
                             RED
                         }
                         code if failed_status(code) => RED,
-                        _ => AMBER,
+                        _ => YELLOW,
                     },
                 );
                 s.at(34, at, w - 35, &check.detail, SUB);
+                if index == self.sel {
+                    s.pick(0, at, w, 1)
+                }
             }
             s.bold(
                 1,
@@ -1535,13 +1603,13 @@ impl Ui {
                     report.jobs,
                     report.runs
                 ),
-                GREEN,
+                TEXT,
             );
             if let Some(c) = report.doctor.get(self.sel) {
-                s.at(1, y + 1, w - 2, &c.name, BLUE);
+                s.at(1, y + 1, w - 2, &c.name, AMBER);
                 s.at(1, y + 2, w - 2, &c.detail, TEXT);
             }
-            s.at(1, y + 4, w - 2, &report.warning, AMBER);
+            s.at(1, y + 4, w - 2, &report.warning, YELLOW);
             return;
         }
         s.bold(
@@ -1549,13 +1617,12 @@ impl Ui {
             5,
             w - 2,
             "ENDED        PR / REF    JOB                   FINDING",
-            SUB,
+            TEXT,
         );
         for (i, row) in rows.iter().enumerate().skip(self.first).take(self.page) {
             let f = row.case.unwrap();
             let at = 6 + i - self.first;
             if i == self.sel {
-                s.bg(at, 1, FAIL_PICK);
                 s.bold(0, at, 1, "▌", RED)
             }
             s.at(
@@ -1565,10 +1632,13 @@ impl Ui {
                 &short_datetime(f.info["end"].as_i64().unwrap_or(0)),
                 SUB,
             );
-            s.at(14, at, 10, &f.reference(), BLUE);
+            s.at(14, at, 10, &f.reference(), AMBER);
             s.at(26, at, 20, f.field("job"), TEXT);
             s.write(48, at, w - 52, &f.diagnosis.title, RED, i == self.sel);
-            s.at(w - 3, at, 2, "↗", BLUE);
+            s.at(w - 3, at, 2, "↗", AMBER);
+            if i == self.sel {
+                s.pick(0, at, w, 1)
+            }
         }
         if let Some(f) = rows.get(self.sel).and_then(|r| r.case) {
             let d = &f.diagnosis;
@@ -1593,7 +1663,7 @@ impl Ui {
                     f.field("branch"),
                     f.runner_display()
                 ),
-                BLUE,
+                AMBER,
             );
             s.at(
                 1,
@@ -1609,7 +1679,7 @@ impl Ui {
                 &format!("Evidence    {}", d.evidence),
                 TEXT,
             );
-            s.at(1, y + 4, w - 2, &format!("Next    {}", d.next), GREEN);
+            s.at(1, y + 4, w - 2, &format!("Next    {}", d.next), AMBER);
         } else {
             s.at(
                 1,
@@ -1629,7 +1699,7 @@ impl Ui {
     fn draw_help(&self, s: &mut Screen) {
         let lines = [
             "STQueue  /  S. Taylor Queue     ? or Esc to close",
-            "1  Runners    2  Waiting    3  History    4  Health",
+            "0  Board      1  Runners    2  Waiting    3  History    4  Health",
             "5  GitHub / other active jobs     F  Failures only",
             "6  Diagnose   X  Copy for agent   M  PR handoff   7  Doctor   8  Artifacts",
             "Ctrl+K / F2 Commands   F3 Worktrees   N Inbox   A Agents   B Repos   + Add repo",
@@ -1642,7 +1712,7 @@ impl Ui {
             "Q or Ctrl+C  Quit. No workflows are changed.",
         ];
         for (i, l) in lines.iter().enumerate() {
-            s.at(2, 5 + i, s.w - 4, l, if i == 0 { GREEN } else { TEXT })
+            s.at(2, 5 + i, s.w - 4, l, if i == 0 { AMBER } else { TEXT })
         }
     }
 }
@@ -1710,13 +1780,13 @@ impl Columns {
     }
     fn titles(&self, s: &mut Screen, tab: usize) {
         let y = 5;
-        s.bg(y, 1, PANE);
-        s.at(1, y, 10, if tab == 1 { "POOL" } else { "RUNNER" }, SUB);
-        s.at(self.pr, y, 7, "PR/REF", SUB);
+        s.heading(y);
+        s.at(1, y, 10, if tab == 1 { "POOL" } else { "RUNNER" }, TEXT);
+        s.at(self.pr, y, 7, "PR/REF", TEXT);
         if self.branch != self.job {
-            s.at(self.branch, y, 8, "BRANCH", SUB)
+            s.at(self.branch, y, 8, "BRANCH", TEXT)
         }
-        s.at(self.job, y, 5, "JOB", SUB);
+        s.at(self.job, y, 5, "JOB", TEXT);
         s.at(
             self.meter,
             y,
@@ -1726,14 +1796,14 @@ impl Columns {
                 2 => "RESULT",
                 _ => "PROGRESS",
             },
-            SUB,
+            TEXT,
         );
         s.right(
             self.left - 1,
             y,
             7,
             if tab == 1 { "WAIT" } else { "RUN" },
-            SUB,
+            TEXT,
         );
         s.right(
             s.w - 5,
@@ -1744,8 +1814,8 @@ impl Columns {
                 2 => "ENDED",
                 _ => "LEFT",
             },
-            SUB,
+            TEXT,
         );
-        s.at(s.w - 3, y, 2, "GH", SUB);
+        s.at(s.w - 3, y, 2, "GH", TEXT);
     }
 }

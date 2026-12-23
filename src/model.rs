@@ -463,8 +463,28 @@ impl Finish {
         }
     }
 }
+/// The Inbox items behind the Board. Missing when an older collector sent the snapshot.
+#[derive(Serialize, Deserialize, Default, Clone)]
+pub struct Attention {
+    pub items: Vec<serde_json::Value>,
+    pub notes: Vec<String>,
+}
+/// A finished run from the last 24 hours, without superseded attempts.
+#[derive(Serialize, Deserialize, Default, Clone)]
+pub struct DayRun {
+    pub repo: String,
+    pub workflow: String,
+    pub branch: String,
+    pub pr: Option<u64>,
+    pub end: i64,
+    pub outcome: String,
+}
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct Board {
+    #[serde(default)]
+    pub attention: Option<Attention>,
+    #[serde(default)]
+    pub day: Option<Vec<DayRun>>,
     #[serde(default)]
     pub agent_count: usize,
     #[serde(default)]
