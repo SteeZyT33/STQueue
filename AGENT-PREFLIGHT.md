@@ -2,6 +2,12 @@
 
 ## Share CI investigations
 
+Use [Inbox → Incidents](GUIDE.md#v036--incidents) or `stq agent incidents --json` on the collector to review recurring symptoms. Defer on `owned`, including when another PR has a shared claim. The owner’s `via_incident` identifies the link. Only the original run, attempt and session can renew or release the claim.
+
+After a successful claim, check `brief.prior_fix` for a reviewed [job pair](GUIDE.md#v037--resolution-history). Compare both revisions with your failure before suggesting a fix. `returned` signals that the symptom recurred on the original PR or branch.
+
+Claude and Codex can also use [STQueue MCP](MCP.md). The MCP server shares this collector and its leases. Keep one session for the investigation. Different sessions with the same enrollment are separate investigators.
+
 Use this feature independently of the file hook. The collector must be running. Use Python 3.9+ on the agent computer. Each runtime gets a separate enrollment for each monitored repository. A CI-enabled profile can read that repository's open case summaries and claim investigations. Keep it outside the checkout and restrict it to the intended account.
 
 ### Collector setup

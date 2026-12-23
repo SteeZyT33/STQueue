@@ -224,3 +224,152 @@ fn independent_connections_racing_for_one_attempt() {
     drop(db);
     std::fs::remove_file(path).unwrap();
 }
+
+fn incident_view(h: &Hub, shared: bool, other_job: bool, t: i64) -> Value {
+    let mut inbox = json!({"stale":false,"items":[],"incidents":[{"id":"INC-demo","repo":R,
+        "shared":shared,"jobs":3,"prs":3,"members":[[1,40],[2,10],[3,60]],
+        "history":[{"job_id":3,"end":60}],
+        "resolutions":{"pairs":[{"status":"candidate","passed":{"end":35}},{"status":"verified","passed":{"end":30},"kind":"test"}]}}]});
+    let mut failures = vec![];
+    for n in 1..=3 {
+        let run = n + 21;
+        let mut jobs = vec![json!({"id":n})];
+        if other_job && n == 3 {
+            jobs.push(json!({"id":24}));
+        }
+        inbox["items"].as_array_mut().unwrap().push(
+            json!({"repo":R,"id":format!("item-{n}"),"pr":n,"sha":"deadbeef",
+           "kind":"recovery","source":"GitHub Actions","run_id":run,"attempt":1,"jobs":jobs}),
+        );
+        failures.push(json!({"repo":R,"id":n,"diagnosis":{"title":"Disk space exhausted","category":"Runner"}}));
+    }
+    h.publish(
+        &mut inbox,
+        &json!({"registry":{"receiving":true},"worktrees":[{"repo":R,"checked":t}],
+       "diagnostics":{"failures":failures}}),
+        t,
+    );
+    inbox
+}
+fn other(op: &str, run: u64) -> Request {
+    let mut r = request(op, "dev2", "b", 1);
+    r.run = run;
+    r
+}
+
+#[test]
+fn only_a_single_job_owner_gets_earlier_reviewed_evidence() {
+    let c = db();
+    let h = Hub::default();
+    let view = incident_view(&h, false, true, T);
+    assert!(view["items"][0]["investigation"]["incident"]["has_prior_fix"] == true);
+    assert!(!view["items"][0]["investigation"]
+        .to_string()
+        .contains("passed"));
+    let mine = send(&c, &h, request("claim", "dev1", "a", 1), T);
+    assert_eq!(mine["brief"]["prior_fix"]["kind"], "test");
+    assert!(send(&c, &h, other("claim", 23), T)["brief"]["prior_fix"].is_null());
+    assert!(send(&c, &h, other("claim", 24), T)["brief"]["prior_fix"].is_null());
+}
+#[test]
+fn cross_pr_owner_is_visible_and_only_anchor_controls_the_lease() {
+    let c = db();
+    let h = Hub::default();
+    incident_view(&h, true, true, T);
+    assert_eq!(
+        send(&c, &h, request("claim", "dev1", "a", 1), T)["state"],
+        "mine"
+    );
+    let peer = send(&c, &h, other("claim", 23), T);
+    assert_eq!(peer["state"], "owned");
+    assert_eq!(peer["owner"]["via_incident"], "INC-demo");
+    assert_eq!(peer["owner"]["run_id"], 22);
+    assert!(peer.get("brief").is_none());
+    assert_eq!(
+        send(&c, &h, other("list", 23), T)["cases"][1]["owner"],
+        peer["owner"]
+    );
+    let mut wrong = request("release", "dev1", "a", 1);
+    wrong.run = 23;
+    assert_eq!(send(&c, &h, wrong, T)["state"], "not_owner");
+    assert_eq!(send(&c, &h, other("renew", 23), T)["state"], "owned");
+    assert_eq!(send(&c, &h, other("claim", 24), T)["state"], "mine"); // mixed
+    h.refresh(Some(&c), T);
+    let view = incident_view(&h, true, true, T);
+    assert_eq!(view["incidents"][0]["state"], "working");
+    assert_eq!(view["incidents"][0]["active"].as_array().unwrap().len(), 3);
+    assert_eq!(view["incidents"][0]["active"][2]["mixed"], true);
+    assert_eq!(view["incidents"][0]["active"][2]["shared"], false);
+    assert!(view["incidents"][0].get("members").is_none());
+    assert_eq!(view["items"][1]["investigation"]["owner"], peer["owner"]);
+    assert_eq!(
+        send(&c, &h, request("release", "dev1", "a", 1), T)["state"],
+        "released"
+    );
+    assert_eq!(send(&c, &h, other("claim", 23), T)["state"], "mine");
+    incident_view(&h, true, true, T + LEASE);
+    assert_eq!(
+        send(&c, &h, request("claim", "dev1", "a", 1), T + LEASE)["state"],
+        "mine"
+    );
+}
+
+#[test]
+fn recovering_or_revoking_the_anchor_frees_related_work() {
+    let c = db();
+    let h = Hub::default();
+    incident_view(&h, true, false, T);
+    assert_eq!(send(&c, &h, other("claim", 23), T)["state"], "mine");
+    configure(&c, "dev2", false).unwrap();
+    assert_eq!(
+        send(&c, &h, request("claim", "dev1", "a", 1), T)["state"],
+        "mine"
+    );
+    configure(&c, "dev2", true).unwrap();
+    assert_eq!(send(&c, &h, other("claim", 23), T)["state"], "owned");
+    h.0.lock().unwrap().open.remove(&(R.into(), 22, 1));
+    assert_eq!(send(&c, &h, other("claim", 23), T)["state"], "mine");
+    assert_eq!(
+        send(&c, &h, request("renew", "dev1", "a", 1), T)["state"],
+        "not_current"
+    );
+}
+
+#[test]
+fn uncertain_incident_never_blocks_a_sibling() {
+    let c = db();
+    let h = Hub::default();
+    incident_view(&h, false, false, T);
+    assert_eq!(
+        send(&c, &h, request("claim", "dev1", "a", 1), T)["state"],
+        "mine"
+    );
+    assert_eq!(send(&c, &h, other("claim", 23), T)["state"], "mine");
+}
+
+#[test]
+fn incident_claims_are_atomic_across_connections() {
+    let path = std::env::temp_dir().join(format!("stq-race-{}.sqlite3", getrandom::u64().unwrap()));
+    let open = || super::super::init(Connection::open(&path).unwrap()).unwrap();
+    let a = open();
+    enroll(&a);
+    let b = open();
+    let barrier = Arc::new(std::sync::Barrier::new(2));
+    let tasks = [
+        (a, request("claim", "dev1", "a", 1)),
+        (b, other("claim", 23)),
+    ]
+    .map(|(db, req)| {
+        let h = Hub::default();
+        incident_view(&h, true, false, T);
+        let start = barrier.clone();
+        std::thread::spawn(move || {
+            start.wait();
+            send(&db, &h, req, T)
+        })
+    });
+    let replies = tasks.map(|thread| thread.join().unwrap());
+    assert_eq!(replies.iter().filter(|r| r["state"] == "mine").count(), 1);
+    assert_eq!(replies.iter().filter(|r| r["state"] == "owned").count(), 1);
+    std::fs::remove_file(path).unwrap();
+}

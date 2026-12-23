@@ -15,6 +15,7 @@ struct State {
     context: crate::investigation::Service,
     registry: crate::registry::Registry,
     attention: Arc<Vec<u8>>,
+    history_path: Option<std::path::PathBuf>,
     agents: crate::worktrees::live::Feed,
     handoffs: crate::handoff::Reviews,
     reports: crate::reports::Service,
@@ -147,6 +148,12 @@ impl Dashboard {
         status["running"] = serde_json::json!(running);
         status["job_totals"] = totals;
         let mut inbox = self.inbox.update(&status, t, &ongoing);
+        let incident_limit = crate::diagnostics::incidents::MAX_SERIES;
+        inbox["incidents_limited"] = (b.diagnostics.incidents.len() > incident_limit).into();
+        inbox["incidents"] = serde_json::json!(
+            &b.diagnostics.incidents[..b.diagnostics.incidents.len().min(incident_limit)]
+        );
+        inbox["incident_history_persistent"] = b.diagnostics.persistent.into();
         registry.1.publish(&mut inbox, &status, t);
         let reports = self.data.lock().unwrap().reports.clone();
         inbox["reporting"] = reports.snapshot(&status);
@@ -180,6 +187,7 @@ impl Dashboard {
         }
         let mut state = self.data.lock().unwrap();
         state.attention = attention;
+        state.history_path = self.metrics.history_path();
         state.catchup = b.diagnostics.catchup.bytes.clone();
         state.status = Arc::new(bytes);
         reports.observe(state.status.clone());
@@ -272,6 +280,27 @@ fn respond(stream: TcpStream, state: State) -> io::Result<()> {
         .ok()
         .filter(|s| s.ends_with("\r\n\r\n"));
     let path = headers.and_then(route);
+    if let Some(n) = headers.and_then(|s| local_post(s, "resolution")) {
+        let mut raw = vec![0; n];
+        reader.read_exact(&mut raw)?;
+        thread::spawn(move || {
+            let ok = crate::diagnostics::resolutions::review(
+                state.history_path.as_deref(),
+                &state.attention,
+                &raw,
+            );
+            let (code, body) = if ok {
+                ("200 OK", r#"{"saved":true}"#)
+            } else {
+                (
+                    "409 Conflict",
+                    r#"{"error":"Review unavailable. Refresh the collector and check the job pair."}"#,
+                )
+            };
+            let _ = response(stream, code, "application/json", body.as_bytes());
+        });
+        return Ok(());
+    }
     if let Some(n) = headers.and_then(|s| local_post(s, "fleet")) {
         let mut raw = vec![0; n];
         reader.read_exact(&mut raw)?;
@@ -715,6 +744,19 @@ mod tests {
     fn changes_require_exact_same_origin_json_requests() {
         let s=format!("POST /api/artifacts HTTP/1.1\r\nHost: {ADDR}\r\nOrigin: http://{ADDR}\r\nContent-Type: application/json\r\nX-STQueue: artifacts\r\nContent-Length: 20\r\n\r\n");
         assert_eq!(artifact_post(&s), Some(20));
+        let review = s.replace("artifacts", "resolution");
+        assert_eq!(local_post(&review, "resolution"), Some(20));
+        assert_eq!(
+            local_post(&review.replace("Origin:", "Other:"), "resolution"),
+            None
+        );
+        assert_eq!(
+            local_post(
+                &review.replace("X-STQueue: resolution", "X-STQueue: handoff"),
+                "resolution"
+            ),
+            None
+        );
         let reports = s.replace("artifacts", "pr-reports");
         assert_eq!(local_post(&reports, "pr-reports"), Some(20));
         assert_eq!(

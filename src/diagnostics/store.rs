@@ -46,6 +46,8 @@ fn failure_row(r: &rusqlite::Row<'_>) -> Result<Failure> {
             next: "Wait for the scan to complete.".into(),
             source: "pending".into(),
             signature: String::new(),
+            failed_tests: None,
+            test_key: None,
             signals: vec![],
         },
     };
@@ -54,6 +56,18 @@ fn failure_row(r: &rusqlite::Row<'_>) -> Result<Failure> {
         diagnosis,
         ..Failure::default()
     })
+}
+
+/// Read an audit file for the opt-in incident replay test.
+#[cfg(test)]
+pub(crate) fn replay_failures(path: &Path, since: i64, end: i64) -> Result<Vec<Failure>> {
+    let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut stmt = db.prepare(&format!(
+        "{FAILURE_SELECT}
+        WHERE j.failed=1 AND j.ended BETWEEN ?1 AND ?2 ORDER BY j.ended DESC,j.job DESC"
+    ))?;
+    let rows = stmt.query_map([since, end], failure_row)?;
+    rows.collect()
 }
 
 /// Seed the expanded scope without renaming the database in use by running readers.
@@ -73,7 +87,20 @@ pub(crate) fn carry_forward(source: &Path, destination: &Path, repos: &[String])
             .ok_or_else(|| rusqlite::Error::InvalidPath(source.to_owned()))?],
     )?;
     let tx = target.db.transaction()?;
+    let has_incidents:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name='ci_incidents')",[],|r|r.get(0))?;
+    let has_reviews:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name='ci_reviews')",[],|r|r.get(0))?;
     for repo in repos {
+        if has_incidents {
+            tx.execute("INSERT OR IGNORE INTO main.ci_incidents(repo,pattern,id,first_seen,last_seen)
+                SELECT repo,pattern,id,first_seen,last_seen FROM previous.ci_incidents WHERE repo=?1",[repo])?;
+        }
+        if has_reviews && has_incidents {
+            // The destination can already know a pattern under its own ID.
+            tx.execute("INSERT OR IGNORE INTO main.ci_reviews(repo,incident,failed,passed,before_sha,after_sha,kind,reviewed)
+                SELECT r.repo,n.id,r.failed,r.passed,r.before_sha,r.after_sha,r.kind,r.reviewed FROM previous.ci_reviews r
+                JOIN previous.ci_incidents o ON o.repo=r.repo AND o.id=r.incident
+                JOIN main.ci_incidents n ON n.repo=o.repo AND n.pattern=o.pattern WHERE r.repo=?1",[repo])?;
+        }
         tx.execute("INSERT OR IGNORE INTO main.attempts(repo,run,attempt,ended,failed,summary,tries,checked)
             SELECT repo,run,attempt,ended,failed,summary,tries,checked FROM previous.attempts WHERE repo=?1 ORDER BY rowid",[repo])?;
         tx.execute("INSERT OR IGNORE INTO main.jobs(repo,job,run,attempt,ended,failed,details,finding,tries,checked)
@@ -99,9 +126,11 @@ impl Store {
             details TEXT NOT NULL, finding TEXT, tries INTEGER DEFAULT 0, checked INTEGER DEFAULT 0,
             PRIMARY KEY(repo,job));
           CREATE INDEX IF NOT EXISTS recent_jobs ON jobs(ended DESC);
+          CREATE INDEX IF NOT EXISTS ci_branch_jobs ON jobs(repo,json_extract(details,'$.branch'),ended);
           CREATE INDEX IF NOT EXISTS job_attempt ON jobs(repo,run,attempt,failed);
           CREATE INDEX IF NOT EXISTS recent_attempts ON attempts(ended DESC);",
         )?;
+        super::incidents::init(&db)?;
         Ok(Self {
             db,
             repos,
@@ -286,6 +315,19 @@ impl Store {
             params![serde_json::to_string(f).unwrap(),t,retry,repo,id])?;
         Ok(())
     }
+}
+pub(super) fn read_incidents(db: &Connection, repos: &[String], t: i64) -> Result<Vec<Value>> {
+    let mut q = db.prepare(&format!(
+        "{FAILURE_SELECT}
+          WHERE j.failed=1 AND j.finding IS NOT NULL AND j.ended BETWEEN ? AND ?"
+    ))?;
+    let mut failures = q
+        .query_map([t - super::resolutions::WINDOW, t], failure_row)?
+        .collect::<Result<Vec<_>>>()?;
+    failures.retain(|f| repos.iter().any(|repo| repo == f.field("repo")));
+    super::incidents::build(db, &failures, t)
+}
+impl Store {
     pub fn snapshot(&self) -> Result<(Report, Vec<Value>)> {
         let mut q = self.db.prepare(&format!(
             "{FAILURE_SELECT} WHERE j.rowid IN (SELECT item FROM
@@ -349,6 +391,7 @@ impl Store {
             Report {
                 catchup: self.catchup.clone(),
                 usage: self.usage.clone(),
+                incidents: read_incidents(&self.db, &self.repos, now())?,
                 failures: cases,
                 jobs,
                 runs,
@@ -599,6 +642,44 @@ mod tests {
         }
         assert!(store.pending(t + 999).unwrap().is_empty());
     }
+    #[test]
+    fn incident_identity_survives_scope_change_and_does_not_mix_repositories() {
+        let base = std::env::temp_dir().join(format!("stq-group-{}", getrandom::u64().unwrap()));
+        let a = base.with_extension("first.sqlite3");
+        let b = base.with_extension("second.sqlite3");
+        let repo = "demo/project";
+        let repos = vec![repo.to_string()];
+        let t = now();
+        let id = {
+            let store = Store::open(Some(&a), repos.clone()).unwrap();
+            for i in 1..=3 {
+                let details = serde_json::json!({"repo":repo,"run_id":i,"attempt":1,"id":i,"job":"server","workflow":"CI","pr":i,
+                   "pool":"ubuntu-latest","end":t-60,"runner":"GitHub Actions 42","self_hosted":false});
+                store.db.execute("INSERT INTO jobs(repo,job,run,attempt,ended,failed,details) VALUES(?,?,?,1,?,1,?)",
+                    params![repo,i,i,t-60,details.to_string()]).unwrap();
+                store
+                    .save(
+                        repo,
+                        i,
+                        &classify::analyze("failure", b"##[error]No space left on device", "log"),
+                        t,
+                    )
+                    .unwrap();
+            }
+            let snapshot = store.snapshot().unwrap().0;
+            assert_eq!(snapshot.incidents[0]["jobs"], 3);
+            snapshot.incidents[0]["id"].clone()
+        };
+        carry_forward(&a, &b, &repos).unwrap();
+        let next = Store::open(Some(&b), repos).unwrap().snapshot().unwrap().0;
+        assert_eq!(next.incidents[0]["id"], id);
+        let other = Store::open(Some(&b), vec!["demo/work".into()]).unwrap();
+        assert!(other.snapshot().unwrap().0.incidents.is_empty());
+        drop(other);
+        std::fs::remove_file(a).unwrap();
+        std::fs::remove_file(b).unwrap();
+    }
+
     #[test]
     fn persists_attempts_and_distinct_jobs_without_logs() {
         let path =

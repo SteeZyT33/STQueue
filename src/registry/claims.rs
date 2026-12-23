@@ -1,4 +1,5 @@
 //! Coordination only. No access to the GitHub client, shell, files or other agent reports.
+mod incidents;
 use super::*;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -173,6 +174,7 @@ impl Hub {
     }
 
     pub(crate) fn publish(&self, inbox: &mut Value, status: &Value, t: i64) {
+        let membership = incidents::index(inbox);
         let mut open = BTreeMap::new();
         let stale = inbox["stale"] != false;
         let mut cases = vec![];
@@ -205,16 +207,30 @@ impl Hub {
                 if key.1 == 0 || key.2 == 0 {
                     continue;
                 }
-                let owner = owners.get(&key).filter(|o| number(o, "expires") > t as u64);
                 let clues: Vec<_> = items(&run["jobs"])
                     .take(8)
                     .map(|j| locate(status, &repo, j))
                     .collect();
-                let brief = json!({"repo":repo,"run_id":key.1,"attempt":key.2,"pr":pr,"sha":sha,
+                let mut brief = json!({"repo":repo,"run_id":key.1,"attempt":key.2,"pr":pr,"sha":sha,
                     "jobs":clues,"job_count":items(&run["jobs"]).count(),"fresh":fresh,
                     "job_ids":items(&run["jobs"]).map(|j|number(j,"id")).collect::<Vec<_>>()});
-                let mut summary = summary(&brief);
-                summary["owner"] = json!(owner);
+                let matches: BTreeMap<_, _> = items(&run["jobs"])
+                    .filter_map(|j| membership.get(&(repo.clone(), number(j, "id"))))
+                    .map(|incident| (text(incident, "id"), incident))
+                    .collect();
+                if brief["job_count"] == 1 {
+                    if let Some(incident) = matches.values().next() {
+                        let mut meta = (*incident).clone();
+                        if let Some(pair) = meta.as_object_mut().unwrap().remove("prior_fix") {
+                            brief["prior_fix"] = pair;
+                        }
+                        brief["incident"] = meta;
+                    }
+                } else if !matches.is_empty() {
+                    // Display mixed runs on the timeline, without sharing their lease.
+                    brief["related_incidents"] = json!(matches.keys().collect::<Vec<_>>());
+                }
+                let summary = summary(&brief);
                 run["investigation"] = summary.clone();
                 for (j, clue) in run["jobs"].as_array_mut().into_iter().flatten().zip(clues) {
                     j["lead"] = clue;
@@ -223,24 +239,24 @@ impl Hub {
                 open.insert(key, brief);
             }
         }
-        // Grouped incidents contain only provider limits. Test alerts have one run per item.
+        // Resolve owners after all eligible anchors are known.
         let current_owner = |key: &Key| owners.get(key).filter(|o| number(o, "expires") > t as u64);
-        for row in cases.iter_mut().chain(
-            inbox["items"]
-                .as_array_mut()
-                .into_iter()
-                .flatten()
-                .filter_map(|i| i.get_mut("investigation")),
-        ) {
+        for row in &mut cases {
             let key = (
                 text(row, "repo").to_owned(),
                 number(row, "run_id"),
                 number(row, "attempt"),
             );
+            row["owner"] = json!(incidents::effective(&open, &key, current_owner));
             if let Some(peers) = same_test(&open, &key, current_owner) {
                 row["same_test"] = peers;
             }
         }
+        incidents::decorate(
+            inbox,
+            &cases,
+            available && status["registry"]["receiving"] == true && !stale,
+        );
         inbox["investigations"] =
             json!({"available":available && status["registry"]["receiving"] == true,"cases":cases});
         let mut feed = self.0.lock().unwrap();
@@ -250,7 +266,7 @@ impl Hub {
     }
 }
 
-// Matching named tests are coordination hints. A different run always has its own lease.
+// A matching test name alone remains a hint, independent of incident ownership.
 fn same_test<'a>(
     open: &BTreeMap<Key, Value>,
     key: &Key,
@@ -273,7 +289,7 @@ fn same_test<'a>(
 
 fn summary(case: &Value) -> Value {
     json!({"repo":case["repo"],"run_id":case["run_id"],"attempt":case["attempt"],
-        "pr":case["pr"],"sha":case["sha"],"finding":case["jobs"][0]["finding"],
+        "pr":case["pr"],"sha":case["sha"],"incident":case["incident"],"related_incidents":case["related_incidents"],"finding":case["jobs"][0]["finding"],
         "jobs":case["job_count"],"fresh":case["fresh"],"job_ids":case["job_ids"]})
 }
 
@@ -366,7 +382,7 @@ impl Hub {
                 .filter(|(k, _)| k.0 == m.repo)
                 .map(|(k, v)| {
                     let mut row = summary(v);
-                    row["owner"] = json!(current_owner(k));
+                    row["owner"] = json!(incidents::effective(&feed.open, k, current_owner));
                     if let Some(peers) = same_test(&feed.open, k, current_owner) {
                         row["same_test"] = peers;
                     }
@@ -410,9 +426,12 @@ impl Hub {
                 reply["state"] = "stale".into();
                 return Ok(reply);
             }
-            if let Some((owner, _)) = existing.filter(|_| !mine) {
+            if let Some(owner) = incidents::effective(&feed.open, &key, current_owner)
+                .filter(|o| !mine || o["via_incident"].is_string())
+            {
                 reply["state"] = "owned".into();
-                reply["owner"] = owner.clone();
+                reply["owner"] = owner;
+                reply["incident"] = case["incident"].clone();
                 return Ok(reply);
             }
             if !mine && action == Action::Renew {
@@ -441,6 +460,7 @@ impl Hub {
                 return Err(503);
             }
             reply["state"] = "mine".into();
+            reply["incident"] = case["incident"].clone();
             reply["expires"] = expires.into();
             reply["brief"] = case.clone();
             if let Some(peers) = same_test(&feed.open, &key, current_owner) {

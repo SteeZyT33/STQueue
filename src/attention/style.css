@@ -87,7 +87,8 @@
 .na-mobile .na-grid{display:block}
 .na-mobile .na-tabs{gap:4px;display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 15px}
 .na-mobile .na-tab{font-size:13px;border-color:var(--line);padding:5px;justify-content:center;gap:6px;min-height:40px}
-.na-mobile .na-tab.later{margin:0;grid-column:span 2}
+.na-mobile .na-tab.later{margin:0}
+.na-mobile .na-tab.later:nth-child(5){grid-column:span 2}
 .na-mobile .na-item{padding:16px}
 .na-mobile .na-detail{position:static;border:0;padding:16px;background:var(--panel)}
 .na-mobile .na-actions a,.na-mobile .na-controls button{min-height:44px}
@@ -99,3 +100,83 @@
 @media(max-width:730px){.na-grid{display:block}.na-detail{margin-top:12px;position:static}.na-mobile .na-detail{margin-top:0}.na-tab.later{margin-left:0}.na-list .na-item{padding:13px}.na-head h1{font-size:26px}.na-status{font-size:12px}}
 @media(max-width:390px){#refresh{gap:2px;font-size:12px}.mark{font-size:18px}.mark img{width:27px;height:27px;margin-right:5px}.na-mobile .na-item{padding:14px 12px}.na-mobile .na-status{font-size:12px}.na-mobile .na-tab{font-size:12px;gap:4px}.na-controls button,.na-controls .handoff button{padding:7px;font-size:13px}}
 @media(max-width:360px){#refresh svg{display:none}.na-mobile .na-status span+span:before{display:none}.na-mobile .na-tab{font-size:12px}.na-mobile .na-detail{padding:12px}.na-mobile .na-item strong{font-size:16px}}
+
+/* Incident list and evidence timeline, shared with the paired viewer. */
+.na-tabs .incidents{--tone:var(--red)}
+.inc-strip,.inc-line,.inc-metrics,.inc-owner{display:flex;align-items:center;gap:10px}
+.inc-strip,.inc-line,.inc-mono,.inc-event,.inc-hint{color:var(--quiet);font:12px/1.55 var(--mono)}
+.inc-strip{padding:5px 16px;margin-bottom:14px;gap:6px 15px;flex-wrap:wrap;background:var(--blue-bar);color:var(--ink)}
+.inc-strip span:last-child,.inc-line svg,.inc-line span:last-child:not(:only-child){margin-left:auto}
+.inc-line{width:100%;flex-wrap:wrap;gap:4px 12px}
+.inc-line svg{color:var(--quiet);height:24px;width:68px}
+.inc-line .inc-idle{fill:var(--line)}
+.inc-owner,.working .inc-status{color:var(--ink)}
+.inc-item.open svg,.open .inc-status{color:var(--red)}
+.unconfirmed .inc-status{color:var(--warn)}
+.inc-status,.inc-detail h3{font:700 12px/1.5 var(--mono)}
+.inc-detail h3{color:var(--quiet);margin:21px 0 7px}
+.inc-detail h2{margin-top:8px}
+.inc-detail .na-next h3{margin-top:0;color:var(--amber)}
+.inc-item .inc-mono{color:var(--quiet)}
+.inc-item strong{display:block;text-wrap:balance;font-size:16px;line-height:1.3;overflow-wrap:anywhere;max-width:100%}
+.inc-item .inc-owner{max-width:55%;overflow-wrap:anywhere}
+.inc-metrics{margin:18px 0;border-block:1px solid var(--line);padding:16px 0;gap:0}
+.inc-metrics div{flex:1;display:grid;gap:2px;text-align:center;color:var(--quiet);font-size:12px}
+.inc-metrics div+div{border-left:1px solid var(--line)}
+.inc-metrics b{font:32px/1 var(--display);color:var(--ink)}
+.inc-proof p,.inc-hint{color:var(--ink);font-size:14px;margin-top:6px}
+.inc-proof code{display:block;margin-top:8px;color:var(--ink);font:13px/1.5 var(--mono);white-space:normal}
+.inc-detail .inc-hint{margin-top:14px;color:var(--quiet);font-size:12px}
+.inc-detail .inc-live{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;width:100%;margin:6px 0;padding:11px 12px;color:var(--amber);background:var(--panel);border:1px solid var(--line);text-align:left;font:13px/1.45 var(--mono)}
+.inc-detail .inc-live span:first-of-type{color:var(--ink)}
+.inc-detail .inc-live:hover{border-color:var(--amber);background:var(--raise)}
+.inc-event{display:grid;grid-template-columns:1.3fr .75fr 1.25fr auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.inc-event a{color:var(--amber);text-decoration:none}
+.inc-event a:hover{text-decoration:underline}
+.inc-detail .fq-back{margin-bottom:12px}
+@media(max-width:980px){
+ .inc-event{grid-template-columns:1fr auto;gap:4px 8px}
+ .inc-event a{display:inline-flex;justify-self:end;align-items:center;min-height:32px}
+}
+@media(max-width:730px){
+ .inc-grid{display:block}
+ .inc-detail .inc-live{min-height:44px}
+ .na-list .inc-item.na-item{padding:15px}
+}
+
+/* Keep the two jobs adjacent and the reviewed status separate from their CI results. */
+.inc-memory{margin:16px 0;padding:14px;border:1px solid var(--line);background:var(--panel)}
+.inc-detail .inc-memory h3{margin:0 0 3px}
+.inc-pair{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.inc-links,.inc-arrows,.inc-step{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:12px/1.5 var(--mono)}
+.inc-links{gap:6px 13px}
+.inc-links a,.inc-step a{color:var(--amber);text-decoration:none;padding:6px 0}
+.inc-links a:hover,.inc-step a:hover{text-decoration:underline}
+.inc-note,.inc-returned{font-size:13px;line-height:1.45;color:var(--quiet);margin-top:7px}
+.inc-returned{color:var(--warn)}
+.inc-step time{color:var(--quiet);margin-left:auto}
+.inc-step span{min-width:6ch}
+.inc-step .Failed{color:var(--red)}
+.inc-step .Passed,.inc-label.verified{color:var(--green)}
+.inc-label{color:var(--ink);font:700 12px/1.4 var(--mono)}
+.inc-label.candidate{color:var(--warn)}
+.inc-arrows{margin-left:auto;gap:8px;color:var(--quiet)}
+.inc-links button,.inc-review select{cursor:pointer;padding:7px 11px;font:700 12px/1.4 var(--mono);background:var(--panel);color:var(--amber);border:1px solid var(--line)}
+.inc-links button:hover{border-color:var(--amber);background:var(--raise)}
+.inc-links .inc-review-btn,.inc-links .inc-action{margin-left:auto;border-color:var(--amber)}
+.inc-links .inc-action{background:var(--amber);color:var(--bg)}
+.inc-arrows button{font-size:19px;line-height:1;padding:6px 11px}
+.inc-review{padding:22px;max-width:min(440px,92vw);background:var(--panel);border:1px solid var(--amber);color:var(--ink);font:15px/1.5 var(--mono)}
+.inc-review::backdrop{background:#000c}
+.inc-review h2{font:400 32px/1.05 var(--display);margin:0}
+.inc-review p{color:var(--quiet);margin:12px 0;overflow-wrap:anywhere}
+.inc-review select{width:100%;font-size:15px;color:var(--ink)}
+.inc-review button:disabled{opacity:.5;cursor:default}
+@media(max-width:730px){
+ .inc-memory{padding:11px}
+ .inc-memory .inc-links,.inc-memory .inc-step{gap:5px 9px}
+ .inc-memory .inc-arrows{margin-left:0;width:100%;justify-content:space-between}
+ .inc-links button{min-height:40px}
+ .inc-memory .inc-arrows button{min-width:44px}
+ .inc-links a,.inc-step a{padding:10px 0}
+}

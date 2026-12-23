@@ -1,5 +1,7 @@
 mod classify;
 mod doctor;
+pub(crate) mod incidents;
+pub(crate) mod resolutions;
 mod store;
 pub(crate) use classify::strip_ansi;
 pub(crate) use store::carry_forward;
@@ -57,6 +59,8 @@ pub struct Report {
     pub pending: usize,
     pub missing: usize,
     pub failures: Vec<Failure>,
+    #[serde(skip)]
+    pub(crate) incidents: Vec<Value>,
     pub doctor: Vec<doctor::Check>,
     pub warning: String,
 }

@@ -4,7 +4,7 @@
 
 STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows runner activity, queues, failures, worktrees, releases and storage. Monitoring is read-only. Changes require separate controls on the local PC.
 
-## Unreleased · Local checks
+## v0.38 · Local checks
 
 `stq check` runs a command, saves its full output and prints only the result, any failed test names, the first error and the last lines of a failure. Agents and scripts can use it in place of the command itself, because it returns the command's exit code. It needs no collector, configuration or GitHub access.
 
@@ -20,6 +20,31 @@ STQueue (S. Taylor Queue) is a Windows dashboard for GitHub Actions. It shows ru
 - Printed lines and the excerpt in the receipt mask common token formats, URL logins and values named like a password or token. This is best effort, and the full log keeps the original text.
 - Logs and receipts stay in `%LOCALAPPDATA%\STQueue\checks`. They are never sent to the phone viewer or GitHub, and they are not removed automatically. Receipts include the command line, so keep secrets out of arguments.
 - Output appears when the command finishes. The command gets no keyboard input. PowerShell cmdlets and aliases need `pwsh -Command`.
+
+## v0.37 · Resolution history
+
+Open [Inbox → Incidents](http://127.0.0.1:47871/attention#view=incidents) and choose **To review**. The two short revisions open the failed and passing jobs. **Compare changes** opens their GitHub comparison, which can include multiple commits. Check that the failing behavior was exercised again and that the relevant change explains the pass.
+
+- **Passed after a change** means a later job passed on a different revision. A skipped test, an unrelated commit or an environment change could explain the result.
+- **Passed on the same SHA** records a recovery without attributing it to a commit. It does not establish flakiness.
+- **Verified** means a local operator reviewed the pair and chose a fix category. Use **Review fix** on the collector to confirm, or **Undo review** to withdraw it. The next scan updates the view. Both actions recheck the displayed job IDs and full revisions against SQLite. A late import can invalidate a pair. The paired viewer is read-only for these reviews. The local API trusts processes on the collector PC.
+- **Returned** warns that the same symptom showed up again on this PR or branch. Always check whether a past fix applies to the current revision.
+
+The collector looks up to seven days ahead of each recorded failure for a matching completed job that started after the failure ended. It requires the same repository, workflow and job names, event, branch, base, PR number where applicable, pool and hosting. Local infrastructure errors must match the runner. Only pull requests with known IDs and pushes without PRs qualify. Cancelled and skipped jobs are ignored. Intervening failures, incomplete evidence and overlapping passes can leave a job unmatched.
+
+Incident counts cover seven days. Resolution evidence can reach back through the retained audit ledger (up to 90 days or 20,000 jobs). A first recurrence can retrieve an older review. The view shows up to eight recent pairs per category and reports totals before truncation. Reviews are local to this collector, expire after 90 days and require both jobs to remain available. No raw log or review text is saved with the decision.
+
+`stq agent incidents --json` includes `resolutions` per incident. `prior_matches` counts recent failures with an earlier changed-revision pass for that symptom. This is a retrospective estimate of possible reuse. It does not measure confirmed fixes, prevented investigations or token savings.
+
+## v0.36 · Incidents
+
+Open [Inbox → Incidents](http://127.0.0.1:47871/attention#view=incidents) or run `stq agent incidents --json` on the collector. Choose a group to see its evidence, seven daily counts from oldest to newest, current owners and links to the latest 20 failed jobs. Select **View** to inspect an active run. Paired viewers can review the same information. The previous 24-hour Inbox rules still determine which runs can be claimed.
+
+The collector groups at least two matching failures from the last seven days. From v0.37 a single recent failure also appears when the collector has a matching recovery. It compares repository, workflow, job, hosting and pool. Local infrastructure errors also require the same runner. A local SQLite table keeps each identity and the first and latest observations, expiring after 90 days without another matching group. The timeline is rebuilt from existing audit records. Session-only history, partial scans and retention limits can reduce coverage. Up to 64 groups appear, newest first with active rows promoted. Counts include superseded attempts. Only current runs can carry an investigation. **History** means there is no linked current run. It does not certify a fix.
+
+- **Shared investigation.** A single failed job can share an owner for a high-confidence provider limit, disk error, Windows privilege issue, PowerShell policy or Docker availability error. Named pytest failures additionally require one recorded failing case and a matching specific signal for a fixture source mismatch, socket length or dependent database objects. Confirm the cause on each revision.
+- **Compare separately.** A test name alone, an older test record without a count, and runs with multiple failed jobs retain separate ownership. Unknown failures stay in their individual runs.
+- **Handoff.** Claude or Codex claims the original run as usual. A second session receives `owned` and the original run ID and attempt. Only the original session can renew or release against that run. Release, expiry, loss of eligibility or revocation allows a sibling to take over. Always refresh and claim before starting work. Incidents never trigger reruns, model calls, edits or GitHub comments.
 
 ## v0.35 · Automatic PR reports
 
@@ -82,7 +107,7 @@ The remote viewer has no file approvals, PC pairing, admin controls or desktop A
 
 Keep the PC awake. Leave the collector, remote viewer and Tailscale running. If you restart the PC, relaunch **STQueue Remote.cmd** and select your phone again. To remove access, use **Stop STQueue Remote.cmd**. It stops this viewer and removes the matching Serve mapping if it can verify it. Check `tailscale serve status` if the PC was disconnected. For a lost phone also remove the device from Tailscale.
 
-The new backend binds to `127.0.0.1:47874` only. It checks forwarded HTTPS host, identity and source address against the selected phone and PC node IDs in Tailscale status. Identity lookups are cached for up to 15 seconds. A change to the DNS name or addresses may require restarting setup. The loopback interface is trusted. Never forward the PC dashboard, pairing listener, agent API or Wi-Fi viewer through Serve. Do not enable Funnel.
+The remote phone backend binds to `127.0.0.1:47875` only. Port 47874 belongs to agent check-ins. Stop any older remote viewer with its matching launcher before upgrading. The new launcher refuses to replace a different Serve route. It checks forwarded HTTPS host, identity and source address against the selected phone and PC node IDs in Tailscale status. Identity lookups are cached for up to 15 seconds. A change to the DNS name or addresses may require restarting setup. The loopback interface is trusted. Never forward the PC dashboard, pairing listener, agent API or Wi-Fi viewer through Serve. Do not enable Funnel.
 
 ## v0.27 · Hand off a PR
 

@@ -211,8 +211,43 @@ async function check(browser,phone){
     state.current.stale=true;
     await home();
     assert.match(await find(phone?".fq-top":".bd-verdict").innerText(),phone?/Status unconfirmed/:/This data is out of date/);
+    const entry={repo,id:"INC-example",title:"Pytest failure",test:"test_example.py::test_build_with_unusual_paths_on_windows",
+      workflow:"CI",job:"build",jobs:3,runs:3,prs:2,active:[],history:[],bins:[0,0,0,0,2,1,0],last:now,since:now-3600,state:"history"};
+    const failed={sha:"a".repeat(40),end:now-900,job_id:88,run_id:45,attempt:1};
+    const passed={sha:"b".repeat(40),end:now-300,job_id:90,run_id:46,attempt:1};
+    const pair={failed,passed,pr:2,status:"candidate",reviewed:0};
+    const retry={...pair,passed:{...passed,sha:failed.sha},status:"retry"};
+    const data={...state.attention,incident_history_persistent:true,stale:false,investigations:{available:true},
+      incidents:[{...entry,resolutions:{total:2,candidates:1,verified:0,retries:1,pairs:[pair,retry]}},
+                 {...entry,id:"INC-other",jobs:7}]};
+    await page.evaluate(({phone,data})=>{
+      const root=document.createElement("div");document.body.prepend(root);
+      Attention.select(null,"",false,true);
+      const render=()=>Attention.mount(root,data,{phone,onChange:render,setRepo:()=>{},back:()=>{}});
+      render();
+    },{phone,data});
+    const outcome=page.getByLabel("Resolution history",{exact:true});
+    assert.match(await page.locator(".inc-strip").innerText(),/10 matched failures/);
+    await outcome.selectOption("candidate");
+    assert.match(await page.locator(".inc-strip").innerText(),/3 matched failures/);
+    if(phone)await page.locator(".inc-item").click();
+    assert.equal(await page.locator(".inc-step a").count(),2);
+    assert.equal(await page.locator(".inc-links a[href*='/compare/']").count(),1);
+    assert.equal(await page.locator(".inc-review-btn").count(),phone?0:1);
+    if(!phone){
+      await page.locator(".inc-review-btn").click();
+      assert.equal(await page.locator(".inc-action").isEnabled(),false);
+      await page.locator(".inc-review select").selectOption("test");
+      assert.equal(await page.locator(".inc-action").isEnabled(),true);
+      await page.keyboard.press("Escape");
+    }
+    await outcome.selectOption("all");
+    if(phone)await page.locator(".inc-item").first().click();
+    await page.locator(".inc-next").click();
+    assert.match(await page.locator(".inc-pair").innerText(),/same SHA/);
+    assert.equal(await page.locator(".inc-review-btn").count(),0);
     assert.deepEqual(errors,[]);
-    console.log((phone?"Phone":"Desktop")+" brief, board, inbox, PR handoff and snooze passed");
+    console.log((phone?"Phone":"Desktop")+" brief, board, inbox, PR handoff, snooze and resolution history passed");
   }finally{
     if(errors.length)console.error(errors);
     await page.close();

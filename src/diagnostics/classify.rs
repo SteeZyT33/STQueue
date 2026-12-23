@@ -9,6 +9,11 @@ pub struct Finding {
     pub next: String,
     pub source: String,
     pub signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_tests: Option<usize>,
+    // Fingerprint of a single failed test's directory, file, class and name. Never the path itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_key: Option<String>,
     // Fixed vocabulary only. Never save assertion values or arbitrary log text.
     #[serde(default)]
     pub signals: Vec<String>,
@@ -29,6 +34,8 @@ fn finding(
         next: next.into(),
         source: source.into(),
         signature: title.into(),
+        failed_tests: None,
+        test_key: None,
         signals: vec![],
     }
 }
@@ -47,6 +54,15 @@ pub(crate) fn strip_ansi(line: &str) -> String {
         }
     }
     out
+}
+// FNV-1a, so a saved key stays comparable across releases.
+fn test_key(node: &str) -> String {
+    let id = node.split('[').next().unwrap_or_default();
+    let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        let b = if b == b'\\' { b'/' } else { b };
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
 }
 fn test_name(node: &str) -> Option<String> {
     let mut segments = node.split('[').next()?.rsplit("::");
@@ -100,6 +116,7 @@ fn other_test(line: &str) -> Option<(&'static str, Option<String>)> {
 }
 pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
     let mut names = Vec::new();
+    let mut key = None;
     let mut others = Vec::new();
     let mut signals = Vec::new();
     let (
@@ -140,8 +157,10 @@ pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
             .map_or(msg, |(_, s)| s)
             .trim();
         if let Some(rest) = msg.strip_prefix("FAILED ") {
-            if let Some(name) = rest.split_whitespace().next().and_then(test_name) {
+            let node = rest.split_whitespace().next().unwrap_or_default();
+            if let Some(name) = test_name(node) {
                 cases += 1;
+                key = Some(test_key(node));
                 if names.len() < 4 && !names.contains(&name) {
                     names.push(name)
                 }
@@ -300,6 +319,8 @@ pub fn analyze(status: &str, bytes: &[u8], source: &str) -> Finding {
     if cases > 0 {
         let mut f=make("Tests","Pytest failure","Medium",&format!("{cases} failed pytest case{}. {}{}.",if cases==1{""}else{"s"},names.iter().take(3).cloned().collect::<Vec<_>>().join(" · "),if names.len()>3{" · more in GitHub"}else{""}),
         "Inspect the failing tests at this commit. Compare the same SHA on another runner before attributing the failure to code or the host.");
+        f.failed_tests = Some(cases);
+        f.test_key = key.filter(|_| cases == 1);
         f.signature = format!("pytest:{}", names[0]);
         return f;
     }

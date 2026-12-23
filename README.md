@@ -12,6 +12,8 @@ _The Details view with simulated job and resource data. The examples use fiction
 
 - **A PR is waiting.** Match its requested labels to idle runners. In **Manage runners → Health**, check whether GitHub and the host agree about the local service.
 - **A build failed overnight.** Open **Inbox** to inspect related errors. For a time window, open **Details → Catch up**, separate recovered runs from outstanding failures, then follow the failing step back to GitHub.
+- **Has this failed before?** [Resolution history](GUIDE.md#v037--resolution-history) links failed and passing jobs to the changes between them. Verify a fix locally to include that evidence in future agent investigations.
+- **Several PRs are failing together.** Open [Inbox → Incidents](GUIDE.md#v036--incidents) to compare seven days of evidence, see who owns the investigation and follow each failure back to its job.
 - **The same test fails on several PRs.** Preview a diagnosis in **Inbox → PR reports**. For private repositories you can opt into one automatic comment per PR with job links, related failures and source evidence where available.
 - **A project needs a new runner.** Save a template for its platform, labels, tools and capacity. Review any host-wide dependency changes before registering a runner for a trusted private repository.
 
@@ -25,6 +27,7 @@ One Rust collector powers the terminal and browser. A paired phone can show prog
 | Inbox | See who's investigating, compare similar failures and previous passes, or review a PR handoff. |
 | [Bug locator](GUIDE.md#v034--bug-locator) | Trace a named pytest failure to source lines, rank commits and see which changes were already in the PR base. |
 | [Agent skill](AGENT-PREFLIGHT.md#share-ci-investigations) | Reserve a failed attempt across machines. An optional Claude Code hook catches duplicate log reads. |
+| [MCP for Claude and Codex](MCP.md) | Find failures, check who owns a run, inspect the evidence and hand off the investigation across computers. |
 | Live board | Watch running and queued jobs, estimated completion times, runner availability and host load. |
 | Details | Inspect resource history, diagnostics, usage, completed runs and recoveries. |
 | Runner manager | Compare GitHub availability with Windows services and WSL systemd units. Review template requirements, package versions and maintenance actions. |
@@ -68,6 +71,7 @@ In another PowerShell window, check the same data the dashboard uses. A second G
 ```powershell
 .\stq.exe doctor
 .\stq.exe agent cases --json
+.\stq.exe agent incidents --json
 .\stq.exe locate --help
 .\stq.exe reports status --json
 .\stq.exe --summary | ConvertFrom-Json | Select-Object -ExpandProperty capacity
