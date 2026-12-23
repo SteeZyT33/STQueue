@@ -150,7 +150,8 @@ window.Focus=(()=>{
   }
   function queue(s,repo){
     const match=v=>!repo||v.repo===repo;
-    const runners=[...new Map(s.runners.filter(match).map(r=>[r.id||r.repo+"/"+r.name,r])).values()];
+    // GitHub numbers runners separately in each repository.
+    const runners=[...new Map(s.runners.filter(match).map(r=>[r.repo+"/"+(r.id||r.name),r])).values()];
     const active=[...new Map([...(s.running||[]),...s.runners.flatMap(r=>r.job?[r.job]:[])]
       .filter(match).map(j=>[j.repo+"/"+j.id,j])).values()];
     const totals=Object.entries(s.job_totals||{}).filter(([key])=>!repo||repo===key);
